@@ -12,7 +12,7 @@ ARG S6_OVERLAY_VERSION=3.2.3.2
 # Anheben der Version: README, Abschnitt „openssh-client aktualisieren“.
 ARG OPENSSH_VERSION=1:10.0p1-7+deb13u4
 
-FROM ghcr.io/astral-sh/uv:0.13.0@sha256:cdc6093146eb3ff6a40107b38f008b789e050e77ad87865e381d9917da55a168 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
 # --- Stufe 1: Frontend bauen -------------------------------------------------
 FROM node:26-trixie-slim@sha256:e4db4c914bf8ad241bd24804fc25d272d89bad97e68cdc8a1414862790a02c39 AS frontend
