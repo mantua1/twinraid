@@ -79,7 +79,7 @@ def check(guard: Guard) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     lines = result.stdout.splitlines()
-    assert lines[0] == "twinraid-guard 3 sync ok"
+    assert lines[0] == "twinraid-guard 4 sync ok"
     assert re.fullmatch(SUMMARY_LINE, lines[-1]), lines[-1]
     mirrors: dict[str, dict[str, str]] = {}
     for line in lines[1:-1]:

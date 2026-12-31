@@ -304,8 +304,8 @@ expect_contains "the status names the next attempt of the pause" "$(worker get_s
 printf '%s\n%s\n' "${status_line}" "${power_line}" | docker exec -i "${TARGET}" tee -a /boot/config/ssh/root/authorized_keys >/dev/null
 trust_out="$(admin trust-host-key target --fingerprint "${host_fp}" || true)"
 expect_contains "the host key stays confirmed" "${trust_out}" "This host key was already confirmed."
-expect_contains "connection test with the key status" "${trust_out}" "OK: guard.sh answers (twinraid-guard 3 status ok)"
-expect_contains "connection test with the key power" "${trust_out}" "OK: guard.sh answers (twinraid-guard 3 power ok)"
+expect_contains "connection test with the key status" "${trust_out}" "OK: guard.sh answers (twinraid-guard 4 status ok)"
+expect_contains "connection test with the key power" "${trust_out}" "OK: guard.sh answers (twinraid-guard 4 power ok)"
 expect_contains "trust-host-key ends the wait (v0.4.4)" "${trust_out}" \
   "TwinRaid connects with the key 'status' right away."
 # Ohne das Signal bliebe die Pause 30 Minuten; ohne power.conf meldet guard.sh nun den Stand.
@@ -524,7 +524,7 @@ expect_contains "without mirror.conf check says so" "${sync_check}" \
   "summary root=ok conf=missing deleg=ok receive=idle clones=0 "
 printf 'mirror twinraidtest\n' | fake_write /boot/config/twinraid/mirror.conf
 sync_check="$(ssh_sync "root@${target_ip}" check </dev/null 2>&1 || true)"
-expect_contains "check answers with version 3" "${sync_check}" "twinraid-guard 3 sync ok"
+expect_contains "check answers with version 4" "${sync_check}" "twinraid-guard 4 sync ok"
 expect_contains "check lists the absent mirror" "${sync_check}" "mirror twinraidtest state=absent props=- count=0 "
 expect_contains "check ends with the summary" "${sync_check}" \
   "summary root=ok conf=ok deleg=ok receive=idle clones=0 "
