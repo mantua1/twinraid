@@ -39,7 +39,7 @@ async def test_before_the_first_dry_run(tmp_path: Path) -> None:
     lines = sync_check_lines(worker.handler.snapshot())
     assert lines[:3] == [
         "TwinRaid sync check (read only)",
-        "Source guard: active, version 5",
+        "Source guard: active, version 6",
         "Own dataset of TwinRaid: found (needed: appdata is mirrored)",
     ]
     # Die Spiegel auf Groß kennt TwinRaid erst aus einem check (Probelauf).

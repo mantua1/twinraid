@@ -533,7 +533,8 @@ def test_guard_error() -> None:
 
 
 def test_notices_only_from_a_fresh_status() -> None:
-    data = changed("host", {"connect": "present", "flash_backup": "active"})
+    host = {"connect": "present", "flash_backup": "active", "flash_share": "private"}
+    data = changed("host", host)
     data["allowed"][0]["id"] = OWN_ID
     fresh = evaluate(_observation(data), NOW)
     assert fresh.notices == (
@@ -757,7 +758,8 @@ def test_order_codes_match_the_script() -> None:
     text = _script()
     match = re.search(r"^readonly ORDER_RE='.*?\(\(([a-z|]+)\)\|stop ", text, re.MULTILINE)
     assert match is not None
-    assert {*match.group(1).split("|"), "stop"} == _values(GuardOrder)
+    assert "|notify (" in text
+    assert {*match.group(1).split("|"), "stop", "notify"} == _values(GuardOrder)
     results = set(re.findall(r"\bRESULT=([a-z_]+)", text))
     blocking = re.search(r"\n    ([a-z_ |]+)\)\n      RESULT=\"\$\{blocking\}\"", text)
     assert blocking is not None
