@@ -391,9 +391,9 @@ watch_out="$(cat "${WORKDIR}/watch.out")"
 vm_hex="$(printf '%s' "${VM_NAME}" | od -An -v -tx1 | tr -d ' \n')"
 # arc_max und c_max kommen vom Kernel des Rechners, auf dem der Test läuft.
 expect_contains "vm-watch starts with a full line" "${watch_out}" \
-  "watch 3 vm=SHUTOFF name=${vm_hex} others=0 names=- connect=absent flash_backup=inactive arc_max="
+  "watch 4 vm=SHUTOFF name=${vm_hex} others=0 names=- connect=absent flash_backup=inactive arc_max="
 expect_equal "without changes a keepalive follows after 15 s" \
-  "$(grep -c '^watch 3 ' <<<"${watch_out}" || true)" "2"
+  "$(grep -c '^watch 4 ' <<<"${watch_out}" || true)" "2"
 wait_for_loops "the loop ends when its connection closes" 1
 
 # --- 7. Neuverbindung und Merkmale von Unraid Connect ---------------------------------------

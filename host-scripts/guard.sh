@@ -1,5 +1,5 @@
 #!/bin/bash
-# TwinRaid: SSH-Wächter auf Unraid Groß, Version 3 (Konzept 3.5, 3.7 und 5.6).
+# TwinRaid: SSH-Wächter auf Unraid Groß, Version 4 (Konzept 3.5, 3.7 und 5.6).
 #
 # Ablage auf Groß: /boot/config/twinraid/guard.sh. Auf einem USB-Stick ist /boot
 # FAT32 und nicht ausführbar; authorized_keys ruft das Skript deshalb über
@@ -26,7 +26,7 @@ set -euo pipefail
 export LC_ALL=C
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-readonly VERSION=3
+readonly VERSION=4
 readonly POWEROFF=/sbin/poweroff
 readonly VIRSH=/usr/bin/virsh
 readonly LOGGER=/usr/bin/logger
@@ -43,6 +43,9 @@ readonly OWNER_UID=0
 readonly PLUGIN_DIR=/boot/config/plugins
 readonly LOADED_PLUGIN_DIR=/var/log/plugins
 readonly FLASHBACKUP_INI=/var/local/emhttp/flashbackup.ini
+# Freigaben laut emhttp (SMB und NFS), Abschnitt ["flash"] (ab Version 4).
+readonly SEC_INI=/var/local/emhttp/sec.ini
+readonly SEC_NFS_INI=/var/local/emhttp/sec_nfs.ini
 # Arbeitsspeicher und ZFS-Cache (ARC, Konzept 3.5).
 readonly MEMINFO=/proc/meminfo
 readonly ZFS_MODULE=/sys/module/zfs
@@ -323,6 +326,43 @@ flash_backup_state() {
   } 2>/dev/null || FLASH_BACKUP=unknown
 }
 
+# Wert von export im Abschnitt ["flash"] einer Datei von emhttp. Setzt FLASH_EXPORT; leer, wenn
+# die Datei oder der Schlüssel fehlt oder nicht lesbar ist. Der Inhalt wird nie ausgewertet.
+flash_export() {
+  local file="$1" line section=""
+  FLASH_EXPORT=""
+  if [[ ! -f "${file}" || ! -r "${file}" ]]; then
+    return 0
+  fi
+  {
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+      line="${line%$'\r'}"
+      if [[ "${line}" =~ ^\[\"?([^]\"]*)\"?\]$ ]]; then
+        section="${BASH_REMATCH[1]}"
+      elif [[ "${section}" == flash && "${line}" =~ ^export=\"?([a-z-]{1,8})\"?$ ]]; then
+        FLASH_EXPORT="${BASH_REMATCH[1]}"
+      fi
+    done <"${file}"
+  } 2>/dev/null || FLASH_EXPORT=""
+}
+
+# Ist das Boot-Medium als Freigabe „flash“ im Netz (ab Version 4)? "-" heißt nein; jeder andere
+# Wert (e, eh, …) heißt ja. Ohne lesbaren Wert für SMB bleibt es unknown.
+flash_share_state() {
+  local smb nfs
+  flash_export "${SEC_INI}"
+  smb="${FLASH_EXPORT}"
+  flash_export "${SEC_NFS_INI}"
+  nfs="${FLASH_EXPORT}"
+  if [[ -n "${smb}" && "${smb}" != - ]] || [[ -n "${nfs}" && "${nfs}" != - ]]; then
+    FLASH_SHARE=exported
+  elif [[ "${smb}" == - ]]; then
+    FLASH_SHARE=private
+  else
+    FLASH_SHARE=unknown
+  fi
+}
+
 # Werte aus arcstats in Byte (leer, wenn nicht lesbar). Setzt ARC_SIZE, ARC_C_MIN, ARC_C_MAX.
 read_arcstats() {
   local name type data
@@ -461,12 +501,14 @@ watch_vms() {
     if ((NOW_MS >= next_connect)); then
       connect_state
       flash_backup_state
+      flash_share_state
       arc_state
       next_connect=$((NOW_MS + WATCH_CONNECT_MS))
     fi
     collect_states "${uuid}"
     line="watch ${VERSION} vm=${VM_STATE} name=${own_name} others=${OTHERS} names=${NAMES}"
     line+=" connect=${CONNECT} flash_backup=${FLASH_BACKUP} arc_max=${ARC_MAX} c_max=${C_MAX}"
+    line+=" flash_share=${FLASH_SHARE}"
     now_ms
     if [[ "${line}" != "${last}" ]] || ((NOW_MS >= next_keepalive)); then
       printf '%s\n' "${line}"

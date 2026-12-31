@@ -180,6 +180,8 @@ async def test_other_running_vms_come_from_the_session() -> None:
             (StatusNotice.TARGET_CONNECT_PLUGIN, StatusNotice.TARGET_FLASH_BACKUP),
         ),
         (report(flash_backup="unknown"), ()),
+        (report(flash_share="exported"), (StatusNotice.TARGET_FLASH_SHARE,)),
+        (report(flash_share="unknown"), ()),
         (report(name="Andere VM"), (StatusNotice.VM_NAME_MISMATCH,)),
         (report(name=None), ()),
     ],

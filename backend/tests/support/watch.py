@@ -12,6 +12,7 @@ def report(
     name: str | None = "Windows 11 Gaming",
     connect_plugin: bool = False,
     flash_backup: str = "inactive",
+    flash_share: str = "private",
     arc_max: int | None = 4 * 1024**3,
     c_max: int | None = 4 * 1024**3,
 ) -> WatchReport:
@@ -21,6 +22,7 @@ def report(
         others=others,
         connect_plugin=connect_plugin,
         flash_backup=flash_backup,
+        flash_share=flash_share,
         arc_max=arc_max,
         c_max=c_max,
     )
