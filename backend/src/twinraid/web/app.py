@@ -195,7 +195,14 @@ def create_app(
 
     # Keine automatische API-Dokumentation: weniger Angriffsfläche.
     api = FastAPI(
-        title="TwinRaid", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+        title="TwinRaid",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+        # TwinRaid sendet keine Telemetrie. Ausgeschaltet liest FastAPI auch keine
+        # Trace-Kopfzeilen von Clients und keine OTEL_-Variablen.
+        telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
 
     @api.exception_handler(RequestValidationError)

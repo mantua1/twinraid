@@ -14,6 +14,12 @@ from twinraid.shared.mode import RunModeError, resolve_run_mode
 from twinraid.shared.tls import TlsError, read_runtime
 from twinraid.web.app import WebSettings, create_app
 from twinraid.web.db import DatabaseError, WebDatabase
+from twinraid.web.listener import (
+    ConnectionLimiter,
+    RequestDeadlineProtocol,
+    limit_repeated_messages,
+    listen,
+)
 from twinraid.web.worker_client import WorkerClient
 
 logger = logging.getLogger("twinraid.web")
@@ -91,6 +97,9 @@ def main() -> int:
         host=runtime.bind_host(env),
         port=config.web.port,
         interface="asgi3",
+        http=RequestDeadlineProtocol,
+        # TwinRaid nutzt keine WebSockets.
+        ws="none",
         ssl_certfile=str(cert),
         ssl_keyfile=str(key),
         ssl_ciphers=TLS12_CIPHERS,
@@ -98,7 +107,20 @@ def main() -> int:
         proxy_headers=False,
         server_header=False,
         log_config=None,
+        # Eine Zeile je Anfrage könnte jeder im Netz zum Füllen des Logs nutzen. Logins
+        # und Aktionen stehen im Audit-Log.
+        access_log=False,
     )
+    limit_repeated_messages()
+    try:
+        listening = listen(
+            uvicorn_config.host,
+            uvicorn_config.port,
+            ConnectionLimiter(config.web.allowed_networks),
+        )
+    except OSError as exc:
+        logger.error("Cannot listen on port %d: %s", config.web.port, exc)
+        return EXIT_STARTUP_ERROR
     server = uvicorn.Server(uvicorn_config)
-    server.run()
+    server.run(sockets=[listening])
     return 0
