@@ -278,6 +278,18 @@ def test_own_message_when_a_container_does_not_start(make: Callable[..., Host]) 
     assert "(start_failed)" in calls[0][5]
 
 
+def test_a_container_that_stays_off_comes_before_the_deadman(make: Callable[..., Host]) -> None:
+    """Nur eine Meldung je Minute: Die über den Container ist wichtiger, und die über den
+    Totmannschalter behauptete sonst, alles laufe wieder."""
+    host = notifying(make)
+    host.change_container("twinraid-testcontainer", start_fails=True)
+    _deadman(host)
+    assert [call[3] for call in notify_calls(host)] == [
+        "TwinRaid-Wächter: Container läuft nicht wieder"
+    ]
+    assert "own notification deadman deadman_heartbeat: limited" in host.syslog()
+
+
 def test_own_messages_have_their_own_counter(make: Callable[..., Host]) -> None:
     """Ein übernommener TwinRaid kann die eigenen Meldungen nicht aufbrauchen (Konzept 3.6)."""
     host = notifying(make, NOTIFY_LIMIT="1")

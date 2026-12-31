@@ -43,8 +43,8 @@
 # Listen; der Wächter ruft damit Unraids Skript notify mit festen Texten auf, nur mit "notify on"
 # in source-guard.conf und begrenzt. Mit "notify on" meldet er Totmannschalter und nicht wieder
 # gestartete Container auch selbst. Eigene Lesezeichen, die Groß nicht mehr als Basis braucht,
-# löscht er; Zeiten im Status rechnet er aus einem festen Abstand zwischen Uhr und Laufzeit, und
-# ein nicht lesbares Verwerfen versucht er nur im Takt des ZFS-Teils erneut. TwinRaid 0.6.0 nimmt
+# löscht er; host.flash_share meldet, ob das Boot-Medium im Netz freigegeben ist. Zeiten im
+# Status rechnet er aus einem festen Abstand zwischen Uhr und Laufzeit, und ein nicht lesbares Verwerfen versucht er nur im Takt des ZFS-Teils erneut. TwinRaid 0.6.0 nimmt
 # Protokoll 5 nicht an: erst TwinRaid 0.6.1, dann Version 6.
 #
 # Ins Syslog (Kennung twinraid-source-guard) kommen nur feste Texte, Codes, Zahlen
@@ -85,6 +85,9 @@ readonly SELF_DATASET=mainpool/appdata/twinraid
 readonly PLUGIN_DIR=/boot/config/plugins
 readonly LOADED_PLUGIN_DIR=/var/log/plugins
 readonly FLASHBACKUP_INI=/var/local/emhttp/flashbackup.ini
+# Freigaben laut emhttp (SMB und NFS), Abschnitt ["flash"] (ab Version 6).
+readonly SEC_INI=/var/local/emhttp/sec.ini
+readonly SEC_NFS_INI=/var/local/emhttp/sec_nfs.ini
 # Selbstschutz: Image und Label von TwinRaid.
 readonly SELF_IMAGE=ghcr.io/mantua1/twinraid
 readonly SELF_SOURCE=https://github.com/mantua1/twinraid
@@ -1363,9 +1366,6 @@ own_notifications() {
   if ((NOTIFY_ON == 0)); then
     return 0
   fi
-  case "${reason}" in
-    deadman_heartbeat | deadman_max) own_notify deadman "${reason}" ;;
-  esac
   for result in "${LAST_RUN_RESULTS[@]+"${LAST_RUN_RESULTS[@]}"}"; do
     case "${result}" in
       start_failed | changed | gone)
@@ -1377,6 +1377,11 @@ own_notifications() {
   if [[ -n "${found}" ]]; then
     own_notify container_not_restarted "${found}"
   fi
+  # Danach der Totmannschalter: Zwischen zwei eigenen Meldungen liegen 60 s. Läuft ein Container
+  # nicht wieder, ist das die wichtigere Meldung; der Totmannschalter steht dann im Syslog.
+  case "${reason}" in
+    deadman_heartbeat | deadman_max) own_notify deadman "${reason}" ;;
+  esac
   RESULT="${saved}"
 }
 
@@ -1588,6 +1593,7 @@ refresh_zfs() {
 
 CONNECT=absent
 FLASH_BACKUP=inactive
+FLASH_SHARE=unknown
 
 connect_state() {
   local dir name
@@ -1626,6 +1632,43 @@ flash_backup_state() {
       fi
     done <"${FLASHBACKUP_INI}"
   } 2>/dev/null || FLASH_BACKUP=unknown
+}
+
+# Wert von export im Abschnitt ["flash"] einer Datei von emhttp. Setzt FLASH_EXPORT; leer, wenn
+# die Datei oder der Schlüssel fehlt oder nicht lesbar ist. Der Inhalt wird nie ausgewertet.
+flash_export() {
+  local file="$1" line section=""
+  FLASH_EXPORT=""
+  if [[ ! -f "${file}" || ! -r "${file}" ]]; then
+    return 0
+  fi
+  {
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+      line="${line%$'\r'}"
+      if [[ "${line}" =~ ^\[\"?([^]\"]*)\"?\]$ ]]; then
+        section="${BASH_REMATCH[1]}"
+      elif [[ "${section}" == flash && "${line}" =~ ^export=\"?([a-z-]{1,8})\"?$ ]]; then
+        FLASH_EXPORT="${BASH_REMATCH[1]}"
+      fi
+    done <"${file}"
+  } 2>/dev/null || FLASH_EXPORT=""
+}
+
+# Ist das Boot-Medium als Freigabe „flash“ im Netz (ab Version 6)? "-" heißt nein; jeder andere
+# Wert (e, eh, …) heißt ja. Ohne lesbaren Wert für SMB bleibt es unknown.
+flash_share_state() {
+  local smb nfs
+  flash_export "${SEC_INI}"
+  smb="${FLASH_EXPORT}"
+  flash_export "${SEC_NFS_INI}"
+  nfs="${FLASH_EXPORT}"
+  if [[ -n "${smb}" && "${smb}" != - ]] || [[ -n "${nfs}" && "${nfs}" != - ]]; then
+    FLASH_SHARE=exported
+  elif [[ "${smb}" == - ]]; then
+    FLASH_SHARE=private
+  else
+    FLASH_SHARE=unknown
+  fi
 }
 
 # --- Snapshots, Job und Senden (ab Version 2, Konzept 3.6) --------------------------------
@@ -3314,7 +3357,8 @@ write_status() {
     JSON=null
   fi
   json+=',"rejected":{"count":'"${REJECTED_COUNT}"',"last_at":'"${JSON}"'}'
-  json+=',"host":{"connect":"'"${CONNECT}"'","flash_backup":"'"${FLASH_BACKUP}"'"}'
+  json+=',"host":{"connect":"'"${CONNECT}"'","flash_backup":"'"${FLASH_BACKUP}"'"'
+  json+=',"flash_share":"'"${FLASH_SHARE}"'"}'
   # Ab Version 6 (Protokoll 5): Schalter für Benachrichtigungen.
   if ((NOTIFY_ON)); then
     json+=',"notify":"on"'
@@ -3567,6 +3611,7 @@ run_guard() {
     if ((NOW >= next_host)); then
       connect_state
       flash_backup_state
+      flash_share_state
       next_host=$((NOW + HOST_INTERVAL))
     fi
     check_deadman
