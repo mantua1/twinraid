@@ -398,9 +398,10 @@ def test_snapshot_needs_the_gap(make: Callable[..., Host]) -> None:
 def test_snapshot_interval_from_the_config(make: Callable[..., Host]) -> None:
     """Ab Version 4 (F17): min_snapshot_interval_minutes, im Status unter limits."""
     host = make(SNAPSHOT_MINUTE="1")
-    host.configure(CONF + "min_snapshot_interval_minutes 5\n")
+    host.configure(CONF + "min_snapshot_interval_minutes 12\n")
     started(host)
-    assert host.status()["limits"]["min_snapshot_interval_minutes"] == 5
+    # 12 s statt 5: Auf langsamen CI-Rechnern dauern prepare und send schon einige Sekunden.
+    assert host.status()["limits"]["min_snapshot_interval_minutes"] == 12
     assert host.send("snapshot")["result"] == "created"
     first = time.monotonic()
     # Ab Version 5 zählt nur ein behaltener Snapshot: send macht ihn dazu.
@@ -411,7 +412,7 @@ def test_snapshot_interval_from_the_config(make: Callable[..., Host]) -> None:
     # reset-run-interval hebt nur die Pause zwischen Läufen auf, nie diesen Abstand.
     assert host.command("reset-run-interval").returncode == 0
     assert host.send("snapshot")["result"] == "too_soon"
-    time.sleep(max(0.0, 5.3 - (time.monotonic() - first)))
+    time.sleep(max(0.0, 12.5 - (time.monotonic() - first)))
     assert host.send("snapshot")["result"] == "created"
     second = time.monotonic()
     assert host.send("prepare")["result"] == "preparing"
@@ -423,7 +424,7 @@ def test_snapshot_interval_from_the_config(make: Callable[..., Host]) -> None:
     host.start_run()
     status = host.wait_status(lambda s: s["limits"]["min_snapshot_interval_minutes"] == 30)
     assert status["protocol"] == 5
-    time.sleep(max(0.0, 5.3 - (time.monotonic() - second)))
+    time.sleep(max(0.0, 12.5 - (time.monotonic() - second)))
     assert host.send("snapshot")["result"] == "too_soon"
 
 

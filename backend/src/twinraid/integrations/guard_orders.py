@@ -27,10 +27,12 @@ from twinraid.integrations.source_guard import (
     evaluate,
     read_observation,
 )
-from twinraid.shared.actions import ActionOutcome
+from twinraid.shared.actions import ActionBlocker, ActionOutcome
 from twinraid.shared.source_guard import (
+    EVENTS_WITHOUT_REASON,
     GuardDetails,
     GuardError,
+    GuardNotifyEvent,
     GuardOrder,
     GuardOrderResult,
     GuardState,
@@ -39,8 +41,14 @@ from twinraid.shared.source_guard import (
 # Eine Zeile: mit Leerzeichen auf 255 Zeichen aufgefüllt, dann "\n" (Konzept 3.6, „Aufträge“).
 ORDER_LINE_LENGTH = 255
 MAX_SEQ = 999_999_999
+# Antwort auf notify: Der Wächter wartet bis zu 10 s (+ 2 s) auf Unraids Skript.
+NOTIFY_REPLY_SECONDS = 20.0
 # Container-Namen wie im Wächter (Zeichenregel von Docker).
 CONTAINER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+
+
+# Gründe einer Benachrichtigung: Ergebnis eines Ablaufs oder Sperrgrund (Konzept 3.6).
+type NotifyReason = ActionOutcome | ActionBlocker
 
 
 class GuardOrderError(Exception):
@@ -57,11 +65,28 @@ def order_line(seq: int, order: GuardOrder, container: str | None = None) -> byt
         raise ValueError("only stop takes a container name, and stop needs one")
     if container is not None and CONTAINER_NAME.fullmatch(container) is None:
         raise ValueError("invalid container name")
+    if order is GuardOrder.NOTIFY:
+        raise ValueError("notify needs an event, see notify_line")
+    return _line(seq, order.value if container is None else f"{order.value} {container}")
+
+
+def notify_line(seq: int, event: GuardNotifyEvent, reason: NotifyReason | None) -> bytes:
+    """TRSG1 <Nr> notify <Ereignis> <Grund> <Prüfsumme> (ab Protokoll 5, Konzept 3.6).
+
+    Ereignis und Grund sind Werte fester Aufzählungen; freien Text gibt es nicht.
+    """
+    if (event in EVENTS_WITHOUT_REASON) != (reason is None):
+        raise ValueError("this event needs a reason, or must not have one")
+    if reason is ActionOutcome.SUCCESS:
+        raise ValueError("success is not a reason")
+    text = "-" if reason is None else reason.value
+    return _line(seq, f"{GuardOrder.NOTIFY.value} {event.value} {text}")
+
+
+def _line(seq: int, text: str) -> bytes:
     if not 1 <= seq <= MAX_SEQ:
         raise ValueError("sequence number out of range")
-    payload = f"TRSG1 {seq} {order.value}"
-    if container is not None:
-        payload += f" {container}"
+    payload = f"TRSG1 {seq} {text}"
     checksum = hashlib.sha256(payload.encode("ascii")).hexdigest()[:16]
     return f"{payload} {checksum}".ljust(ORDER_LINE_LENGTH).encode("ascii") + b"\n"
 
@@ -95,6 +120,12 @@ class GuardChannel(Protocol):
 
         reply_seconds ersetzt die übliche Wartezeit von 10 s (bei stop: stop_timeout + 15 s).
         """
+        ...
+
+    async def notify(
+        self, event: GuardNotifyEvent, reason: NotifyReason | None
+    ) -> GuardOrderResult:
+        """Auftrag notify (nur ab Protokoll 5 und mit „notify on“; das prüft der Aufrufer)."""
         ...
 
     async def post(self, order: GuardOrder) -> None:
@@ -183,11 +214,26 @@ class RealGuardChannel:
                     # Offen bis zur Antwort oder bis das Warten endet, auch bei einem Abbruch.
                     self._stops.close()
 
+    async def notify(
+        self, event: GuardNotifyEvent, reason: NotifyReason | None
+    ) -> GuardOrderResult:
+        async with self._lock:
+            seq, instance = await self._write(
+                GuardOrder.NOTIFY, None, lambda number: notify_line(number, event, reason)
+            )
+            result, _ = await self._reply(GuardOrder.NOTIFY, seq, instance, NOTIFY_REPLY_SECONDS)
+            return result
+
     async def post(self, order: GuardOrder) -> None:
         async with self._lock:
             await self._write(order, None)
 
-    async def _write(self, order: GuardOrder, container: str | None) -> tuple[int, str]:
+    async def _write(
+        self,
+        order: GuardOrder,
+        container: str | None,
+        build: Callable[[int], bytes] | None = None,
+    ) -> tuple[int, str]:
         if self._last_order_at is not None:
             wait = self._last_order_at + self._timings.gap_seconds - self._monotonic()
             if wait > 0:
@@ -201,7 +247,7 @@ class RealGuardChannel:
             seq = max(seq, self._written[1] + 1)
         if seq > MAX_SEQ:
             raise GuardOrderError(ActionOutcome.SOURCE_GUARD_LOST)
-        line = order_line(seq, order, container)
+        line = order_line(seq, order, container) if build is None else build(seq)
         if order is GuardOrder.STOP:
             self._stops.open(self._clock())
         try:

@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from twinraid.integrations.guard_orders import GuardOrderError
+from twinraid.integrations.guard_orders import GuardOrderError, NotifyReason
 from twinraid.integrations.source_guard import GuardReport
 from twinraid.shared.actions import ActionOutcome
 from twinraid.shared.source_guard import (
@@ -36,6 +36,7 @@ from twinraid.shared.source_guard import (
     GuardLastOrder,
     GuardLastRun,
     GuardLimits,
+    GuardNotifyEvent,
     GuardOrder,
     GuardOrderResult,
     GuardRestart,
@@ -191,6 +192,7 @@ class ScriptedGuard:
     # Wird bei jedem observe aufgerufen (etwa um den Wächter mitten im Lauf zu ändern).
     on_observe: Callable[[ScriptedGuard], None] | None = None
     orders: list[GuardOrder] = field(default_factory=list)
+    notifications: list[tuple[GuardNotifyEvent, NotifyReason | None]] = field(default_factory=list)
     _last: GuardLastOrder | None = None
     _waits: int = 0
     _send_waits: int = 0
@@ -327,6 +329,12 @@ class ScriptedGuard:
         if order is self.hold:
             await self.release.wait()
         return result
+
+    async def notify(
+        self, event: GuardNotifyEvent, reason: NotifyReason | None
+    ) -> GuardOrderResult:
+        self.notifications.append((event, reason))
+        return await self.order(GuardOrder.NOTIFY)
 
     async def post(self, order: GuardOrder) -> None:
         self.posted.append(order)

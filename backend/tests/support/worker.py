@@ -25,6 +25,7 @@ from twinraid.worker.actions import ActionCoordinator, ActionTimings, StatusSour
 from twinraid.worker.auto_shutdown import AutoShutdown
 from twinraid.worker.handler import CommandHandler
 from twinraid.worker.monitor import StatusMonitor
+from twinraid.worker.notifier import Notifier
 from twinraid.worker.scheduler import Scheduler, ScheduleTimings
 from twinraid.worker.sync_history import SyncHistory
 
@@ -50,6 +51,7 @@ class TestWorker:
     monitor: StatusSource
     scheduler: Scheduler
     auto_shutdown: AutoShutdown
+    notifier: Notifier
 
     async def close(self) -> None:
         await self.sync.close()
@@ -122,6 +124,12 @@ def make_worker(
         timings=schedule_timings,
         clock=clock,
     )
+    notifier = Notifier(
+        channel or mock_guard, sync, notify_success=config.sync.schedule.notify_success
+    )
+    sync.attach_notifier(notifier)
+    actions.attach_notifier(notifier)
+    scheduler.attach_notifier(notifier)
     handler = CommandHandler(
         monitor,
         password_check(directory, password),
@@ -133,7 +141,7 @@ def make_worker(
         scheduler,
         auto_shutdown,
     )
-    return TestWorker(handler, actions, sync, lab, monitor, scheduler, auto_shutdown)
+    return TestWorker(handler, actions, sync, lab, monitor, scheduler, auto_shutdown, notifier)
 
 
 def make_handler(

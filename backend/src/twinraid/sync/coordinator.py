@@ -150,6 +150,12 @@ class ShutdownMarks(Protocol):
     def mark_after_sync(self) -> None: ...
 
 
+class RunNotifier(Protocol):
+    """Benachrichtigung nach einem geplanten Lauf (worker/notifier.py, ab v0.6.1)."""
+
+    def scheduled_run_finished(self, outcome: ActionOutcome) -> None: ...
+
+
 class _End(Exception):  # noqa: N818 - Ende eines Laufs, kein Fehler im eigentlichen Sinn
     def __init__(self, outcome: ActionOutcome, reason: SyncReason | None = None) -> None:
         super().__init__(outcome.value)
@@ -237,6 +243,7 @@ class SyncCoordinator:
         self._sleep = sleep
         self._target: TargetActions | None = None
         self._marks: ShutdownMarks | None = None
+        self._notifier: RunNotifier | None = None
         self._run: _Run | None = None
         self._task: asyncio.Task[None] | None = None
         self._last: SyncResult | None = None
@@ -246,6 +253,10 @@ class SyncCoordinator:
 
     def attach(self, target: TargetActions) -> None:
         self._target = target
+
+    def attach_notifier(self, notifier: RunNotifier) -> None:
+        """Meldet das Ergebnis geplanter Läufe (Konzept 4.8, ab v0.6.1)."""
+        self._notifier = notifier
 
     def attach_marks(self, marks: ShutdownMarks) -> None:
         self._marks = marks
@@ -549,6 +560,8 @@ class SyncCoordinator:
         )
         if self._run is run:
             self._run = None
+        if run.trigger is Trigger.SCHEDULE and self._notifier is not None:
+            self._notifier.scheduled_run_finished(outcome)
 
     # --- Gemeinsame Schritte ---
 

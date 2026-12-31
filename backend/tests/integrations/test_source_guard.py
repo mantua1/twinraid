@@ -24,7 +24,7 @@ from tests.support.guard_status import (
     guard_paths,
     mount_line,
     mountinfo,
-    protocol_3,
+    protocol_4,
     raw,
 )
 from twinraid.integrations.source_guard import (
@@ -160,9 +160,10 @@ def _problem(raw: bytes) -> GuardStatusProblem:
         # Protokoll 2; TwinRaid 0.5.5 nimmt nur 3 (Version 4) und 4 (Version 5) an.
         (b'{"protocol":1}', GuardStatusProblem.PROTOCOL_MISMATCH),
         (b'{"protocol":2}', GuardStatusProblem.PROTOCOL_MISMATCH),
-        (b'{"protocol":5}', GuardStatusProblem.PROTOCOL_MISMATCH),
-        (b'{"protocol":3}', GuardStatusProblem.SCHEMA),
+        (b'{"protocol":3}', GuardStatusProblem.PROTOCOL_MISMATCH),
+        (b'{"protocol":6}', GuardStatusProblem.PROTOCOL_MISMATCH),
         (b'{"protocol":4}', GuardStatusProblem.SCHEMA),
+        (b'{"protocol":5}', GuardStatusProblem.SCHEMA),
         (b'{"protocol":true}', GuardStatusProblem.SCHEMA),
     ],
 )
@@ -266,37 +267,77 @@ def test_schema_rejects_missing_fields_and_long_lists() -> None:
     assert _problem(raw(data)) is GuardStatusProblem.SCHEMA
 
 
-def test_protocol_3_has_the_snapshot_interval() -> None:
-    """Ab v0.5.3 (Konzept 3.6, F17): der Abstand steht bei Protokoll 3 und 4 in limits."""
-    assert parse_status(raw(protocol_3(5))).limits.min_snapshot_interval_minutes == 5
-    assert parse_status(raw(protocol_3(1440))).limits.min_snapshot_interval_minutes == 1440
+def test_protocol_4_has_the_snapshot_interval() -> None:
+    """Ab v0.5.3 (Konzept 3.6, F17): der Abstand steht bei Protokoll 4 und 5 in limits."""
+    assert parse_status(raw(protocol_4(5))).limits.min_snapshot_interval_minutes == 5
+    assert parse_status(raw(protocol_4(1440))).limits.min_snapshot_interval_minutes == 1440
     assert parse_status(raw(STATUS)).limits.min_snapshot_interval_minutes == 30
 
 
 @pytest.mark.parametrize("interval", [4, 1441, None, "10", True, 10.0])
-def test_protocol_3_checks_the_snapshot_interval(interval: Any) -> None:  # noqa: ANN401
-    assert _problem(raw(protocol_3(interval))) is GuardStatusProblem.SCHEMA
+def test_protocol_4_checks_the_snapshot_interval(interval: Any) -> None:  # noqa: ANN401
+    assert _problem(raw(protocol_4(interval))) is GuardStatusProblem.SCHEMA
 
 
 def test_snapshot_interval_is_required() -> None:
-    for data in (protocol_3(), copy.deepcopy(STATUS)):
+    for data in (protocol_4(), copy.deepcopy(STATUS)):
         del data["limits"]["min_snapshot_interval_minutes"]
         assert _problem(raw(data)) is GuardStatusProblem.SCHEMA
 
 
 @pytest.mark.parametrize("field", ["snapshot_allowed_at", "probe_allowed_at", "newest_snapshot_at"])
-def test_protocol_4_fields_must_match_the_protocol(field: str) -> None:
-    """Ab v0.5.5 (Konzept 3.6, „Protokoll 4“): die drei Felder nur bei 4, dort Pflicht."""
+def test_times_are_required(field: str) -> None:
+    for data in (protocol_4(), copy.deepcopy(STATUS)):
+        target = data["zfs"]["datasets"][1] if field == "newest_snapshot_at" else data
+        del target[field]
+        assert _problem(raw(data)) is GuardStatusProblem.SCHEMA
+
+
+def test_protocol_5_fields_must_match_the_protocol() -> None:
+    """Ab v0.6.1 (Konzept 3.6, „Protokoll 5“): notify und flash_share nur bei 5, dort Pflicht."""
+    assert parse_status(raw(protocol_4())).notify is None
+    assert parse_status(raw(STATUS)).notify == "on"
     without = copy.deepcopy(STATUS)
-    with_field = protocol_3()
-    if field == "newest_snapshot_at":
-        del without["zfs"]["datasets"][1][field]
-        with_field["zfs"]["datasets"][0][field] = None
-    else:
-        del without[field]
-        with_field[field] = None
+    del without["notify"]
     assert _problem(raw(without)) is GuardStatusProblem.SCHEMA
+    without = copy.deepcopy(STATUS)
+    del without["host"]["flash_share"]
+    assert _problem(raw(without)) is GuardStatusProblem.SCHEMA
+    for value in ("on", None):
+        with_field = protocol_4()
+        with_field["notify"] = value
+        assert _problem(raw(with_field)) is GuardStatusProblem.SCHEMA
+    with_field = protocol_4()
+    with_field["host"]["flash_share"] = "private"
     assert _problem(raw(with_field)) is GuardStatusProblem.SCHEMA
+
+
+@pytest.mark.parametrize("value", [None, True, "yes", "ON", 1])
+def test_notify_has_two_values(value: Any) -> None:  # noqa: ANN401
+    assert _problem(raw(changed("notify", value))) is GuardStatusProblem.SCHEMA
+
+
+def test_the_order_notify_has_its_own_results() -> None:
+    last = {"seq": 7, "order": "notify", "container": None, "result": "notified", "at": HEARTBEAT}
+    assert parse_status(raw(changed("last", last))).last is not None
+    bad: list[dict[str, Any]] = [
+        {**last, "container": "twinraid-testcontainer"},
+        {**last, "order": "ping"},
+        {**last, "order": "stop", "container": "twinraid-testcontainer"},
+    ]
+    for item in bad:
+        assert _problem(raw(changed("last", item))) is GuardStatusProblem.SCHEMA
+    old = protocol_4()
+    old["last"] = last
+    assert _problem(raw(old)) is GuardStatusProblem.SCHEMA
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"), [("exported", True), ("private", False), ("unknown", False)]
+)
+def test_notice_for_the_exported_flash_share(value: str, shown: bool) -> None:
+    notices = evaluate(_observation(changed("host.flash_share", value)), NOW).notices
+    assert (StatusNotice.SOURCE_FLASH_SHARE in notices) is shown
 
 
 @pytest.mark.parametrize("value", [-1, 10**11, "1", True, 1.5])
@@ -307,7 +348,7 @@ def test_protocol_4_checks_the_times(value: Any) -> None:  # noqa: ANN401
 
 def test_snapshot_interval_in_the_details(tmp_path: Path) -> None:
     paths = guard_paths(tmp_path)
-    for data, expected in ((STATUS, 30), (protocol_3(7), 7)):
+    for data, expected in ((STATUS, 30), (protocol_4(7), 7)):
         paths.status_file.write_bytes(raw(data))
         status = evaluate(read_observation(paths), NOW).status
         assert status.state is GuardState.ACTIVE
@@ -508,7 +549,7 @@ def test_notices_only_from_a_fresh_status() -> None:
 @pytest.mark.parametrize(("interval", "notice"), [(5, True), (29, True), (30, False), (60, False)])
 def test_notice_for_a_test_value_of_the_snapshot_interval(interval: int, notice: bool) -> None:
     """Ab v0.5.3 (F17): ein Abstand unter 30 min ist ein Testwert, der nicht liegen bleiben soll."""
-    notices = evaluate(_observation(protocol_3(interval)), NOW).notices
+    notices = evaluate(_observation(protocol_4(interval)), NOW).notices
     assert (StatusNotice.SOURCE_SNAPSHOT_INTERVAL_TEST in notices) is notice
 
 
@@ -783,11 +824,11 @@ def test_prepare_and_send_codes_match_the_script() -> None:
     assert results == _values(GuardDatasetResult)
 
 
-def test_details_of_protocol_4() -> None:
+def test_details_of_protocol_5() -> None:
     """Ziel, check, Job und Snapshots je Dataset kommen aus dem Status; GUIDs nicht."""
     details = evaluate(_observation(STATUS), NOW).status.details
     assert details is not None
-    assert (details.version, details.protocol) == (5, 4)
+    assert (details.version, details.protocol, details.notify) == (6, 5, True)
     # Ab Protokoll 4 rechnet der Wächter beide Grenzen und nennt den neuesten Snapshot.
     assert details.snapshot_allowed_at == datetime.fromtimestamp(HEARTBEAT + 600, UTC)
     assert details.probe_allowed_at is None
@@ -966,19 +1007,12 @@ async def test_real_source_guard_reports_the_hold_notice(tmp_path: Path) -> None
     assert flags == {"twinraidtest": True, "dokumente": False}
 
 
-def test_details_of_protocol_3() -> None:
-    """Protokoll 3: keine Grenzen vom Wächter; der neueste Snapshot ist der des Jobs."""
-    details = evaluate(_observation(protocol_3()), NOW).status.details
+def test_details_of_protocol_4() -> None:
+    """Version 5 arbeitet weiter; Benachrichtigungen gibt es dort nicht (None)."""
+    details = evaluate(_observation(protocol_4()), NOW).status.details
     assert details is not None
-    assert (details.version, details.protocol) == (4, 3)
-    assert (details.snapshot_allowed_at, details.probe_allowed_at) == (None, None)
-    created = datetime.fromtimestamp(HEARTBEAT - 60, UTC)
-    assert [item.newest_snapshot_at for item in details.zfs.datasets] == [created, created]
-    without_job = protocol_3()
-    without_job["job"] = None
-    details = evaluate(_observation(without_job), NOW).status.details
-    assert details is not None
-    assert [item.newest_snapshot_at for item in details.zfs.datasets] == [None, None]
+    assert (details.version, details.protocol, details.notify) == (5, 4, None)
+    assert details.snapshot_allowed_at == datetime.fromtimestamp(HEARTBEAT + 600, UTC)
 
 
 # --- Während docker stop (ab v0.5.5, Konzept 3.6) ------------------------------------------

@@ -65,6 +65,8 @@ class StatusNotice(StrEnum):
     # Auf Klein ist Unraid Connect installiert bzw. Flash Backup aktiv (Wächter, Konzept 3.6).
     SOURCE_CONNECT_PLUGIN = "source_connect_plugin"
     SOURCE_FLASH_BACKUP = "source_flash_backup"
+    # Das Boot-Medium von Klein ist als Freigabe „flash“ im Netz (Wächter ab Version 6, v0.6.1).
+    SOURCE_FLASH_SHARE = "source_flash_share"
     # Die eigene Container-ID steht in der Erlaubnisliste des Wächters (Gegenprüfung).
     SOURCE_GUARD_ALLOWS_SELF = "source_guard_allows_self"
     # Auf Groß ist keine Grenze für den ZFS-Cache eingetragen (arc_max 0, Konzept 3.5, ab v0.5.1).

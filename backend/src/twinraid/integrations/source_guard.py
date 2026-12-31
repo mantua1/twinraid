@@ -77,10 +77,10 @@ FRESH_SECONDS = 30
 # erst, wenn die Bedingung so lange ohne Unterbrechung besteht (Konzept 3.6).
 HOLD_NOTICE_SECONDS = 60
 MAX_STATUS_BYTES = 64 * 1024
-# Protokoll 3 ab source-guard.sh Version 4 (v0.5.3) mit dem Abstand zwischen Snapshots in
-# limits, Protokoll 4 ab Version 5 (v0.5.5) mit snapshot_allowed_at, probe_allowed_at und
-# newest_snapshot_at (Konzept 3.6). Protokoll 2 nimmt TwinRaid ab v0.5.5 nicht mehr an.
-PROTOCOLS = (3, 4)
+# Protokoll 4 ab source-guard.sh Version 5 (v0.5.5), Protokoll 5 ab Version 6 (v0.6.1) mit
+# notify, host.flash_share und dem Auftrag notify (Konzept 3.6). Protokoll 3 nimmt TwinRaid ab
+# v0.6.1 nicht mehr an.
+PROTOCOLS = (4, 5)
 # Abstand zwischen zwei Snapshots: Standard in source-guard.conf; darunter ein Testwert.
 DEFAULT_SNAPSHOT_INTERVAL_MINUTES = 30
 # Während eines offenen stop gilt der Wächter bis stop_timeout_seconds + STOP_EXTRA_SECONDS
@@ -114,12 +114,35 @@ class _FileModel(StrictModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
+_NOTIFY_RESULTS = frozenset(
+    {
+        GuardOrderResult.NOTIFIED,
+        GuardOrderResult.NOTIFY_OFF,
+        GuardOrderResult.NOTIFY_INVALID,
+        GuardOrderResult.NOTIFY_LIMITED,
+        GuardOrderResult.NOTIFY_FAILED,
+    }
+)
+
+
 class _Last(_FileModel):
     seq: Annotated[int, Field(ge=1, le=999_999_999)]
     order: GuardOrder
     container: ContainerName | None
     result: GuardOrderResult
     at: Timestamp
+
+    @model_validator(mode="after")
+    def _notify_has_its_own_results(self) -> Self:
+        """Nur notify hat die Ergebnisse von notify, und nie einen Container (Protokoll 5)."""
+        if self.order is GuardOrder.NOTIFY:
+            if self.container is not None:
+                msg = "notify has no container"
+                raise ValueError(msg)
+        elif self.result in _NOTIFY_RESULTS:
+            msg = "this result belongs to notify"
+            raise ValueError(msg)
+        return self
 
 
 class _Rejected(_FileModel):
@@ -130,6 +153,8 @@ class _Rejected(_FileModel):
 class _Host(_FileModel):
     connect: Literal["present", "absent"]
     flash_backup: Literal["active", "inactive", "unknown"]
+    # Freigabe „flash“ im Netz (SMB oder NFS); nur bei Protokoll 5 und dort Pflicht.
+    flash_share: Literal["exported", "private", "unknown"] = "unknown"
 
 
 class _Limits(_FileModel):
@@ -234,7 +259,7 @@ class _Dataset(_FileModel):
     snapshots: Count | None
     oldest_snapshot_at: Timestamp | None
     # Nur bei Protokoll 4 und dort Pflicht (GuardFile prüft das).
-    newest_snapshot_at: Timestamp | None = None
+    newest_snapshot_at: Timestamp | None
     base: _Base | None
     bookmark: bool | None
 
@@ -283,7 +308,7 @@ class _Job(_FileModel):
 class GuardFile(_FileModel):
     """state/status.json, wie write_status in source-guard.sh es schreibt."""
 
-    protocol: Literal[3, 4]
+    protocol: Literal[4, 5]
     version: Annotated[int, Field(ge=2, le=999)]
     heartbeat_at: Timestamp
     started_at: Timestamp
@@ -295,15 +320,16 @@ class GuardFile(_FileModel):
     last: _Last | None
     rejected: _Rejected
     host: _Host
+    # Nur bei Protokoll 5 und dort Pflicht: Schalter für Benachrichtigungen.
+    notify: Literal["on", "off"] | None = None
     limits: _Limits
     target: _Target
     # allow und deny zusammen höchstens 50 (Wächter: too_many).
     allowed: Annotated[tuple[_Allowed, ...], Field(max_length=50)]
     run: _Run | None
     run_allowed_at: Timestamp | None
-    # Nur bei Protokoll 4 und dort Pflicht (Konzept 3.6, „Protokoll 4“).
-    snapshot_allowed_at: Timestamp | None = None
-    probe_allowed_at: Timestamp | None = None
+    snapshot_allowed_at: Timestamp | None
+    probe_allowed_at: Timestamp | None
     last_run: _LastRun | None
     zfs: _Zfs
     job: _Job | None
@@ -311,16 +337,18 @@ class GuardFile(_FileModel):
 
     @model_validator(mode="after")
     def _fields_match_protocol(self) -> Self:
-        """Protokoll 4 hat drei Felder mehr als Protokoll 3, alle Pflicht."""
-        wanted = self.protocol == 4
-        both = {"snapshot_allowed_at", "probe_allowed_at"}
-        if both & self.model_fields_set != (both if wanted else set()):
-            msg = "snapshot_allowed_at and probe_allowed_at do not match the protocol"
+        """Protokoll 5 hat zwei Felder mehr als Protokoll 4, beide Pflicht, und den Auftrag
+        notify."""
+        wanted = self.protocol == 5
+        if (self.notify is not None) != wanted or ("notify" in self.model_fields_set) != wanted:
+            msg = "notify does not match the protocol"
             raise ValueError(msg)
-        for item in self.zfs.datasets:
-            if ("newest_snapshot_at" in item.model_fields_set) != wanted:
-                msg = "newest_snapshot_at does not match the protocol"
-                raise ValueError(msg)
+        if ("flash_share" in self.host.model_fields_set) != wanted:
+            msg = "flash_share does not match the protocol"
+            raise ValueError(msg)
+        if not wanted and self.last is not None and self.last.order is GuardOrder.NOTIFY:
+            msg = "the order notify does not match the protocol"
+            raise ValueError(msg)
         return self
 
 
@@ -545,7 +573,6 @@ def _time(seconds: int) -> datetime:
 def _details(file: GuardFile) -> GuardDetails:
     pool = file.zfs.pool
     job = file.job
-    protocol4 = file.protocol == 4
     return GuardDetails(
         version=file.version,
         protocol=file.protocol,
@@ -587,11 +614,7 @@ def _details(file: GuardFile) -> GuardDetails:
                     compression=item.compression,
                     snapshots=item.snapshots,
                     oldest_snapshot_at=_maybe_time(item.oldest_snapshot_at),
-                    newest_snapshot_at=(
-                        _maybe_time(item.newest_snapshot_at)
-                        if protocol4
-                        else _job_snapshot_at(job, item.name)
-                    ),
+                    newest_snapshot_at=_maybe_time(item.newest_snapshot_at),
                     base_created_at=(
                         _time(item.base.created_at) if item.base is not None else None
                     ),
@@ -623,14 +646,8 @@ def _details(file: GuardFile) -> GuardDetails:
         job=_job(job) if job is not None else None,
         snapshot_allowed_at=_maybe_time(file.snapshot_allowed_at),
         probe_allowed_at=_maybe_time(file.probe_allowed_at),
+        notify=None if file.notify is None else file.notify == "on",
     )
-
-
-def _job_snapshot_at(job: _Job | None, name: str) -> datetime | None:
-    """Protokoll 3: neuester Snapshot ist der des Jobs, solange er im Status steht."""
-    if job is None or all(item.name != name for item in job.datasets):
-        return None
-    return _time(job.created_at)
 
 
 def _maybe_time(seconds: int | None) -> datetime | None:
@@ -778,6 +795,8 @@ def _notices(file: GuardFile, own_id: str | None) -> tuple[StatusNotice, ...]:
         notices.append(StatusNotice.SOURCE_CONNECT_PLUGIN)
     if file.host.flash_backup == "active":
         notices.append(StatusNotice.SOURCE_FLASH_BACKUP)
+    if file.host.flash_share == "exported":
+        notices.append(StatusNotice.SOURCE_FLASH_SHARE)
     if own_id is not None and any(item.id == own_id for item in file.allowed):
         notices.append(StatusNotice.SOURCE_GUARD_ALLOWS_SELF)
     if file.limits.min_snapshot_interval_minutes < DEFAULT_SNAPSHOT_INTERVAL_MINUTES:

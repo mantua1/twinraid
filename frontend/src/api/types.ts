@@ -36,6 +36,8 @@ export const STATUS_NOTICES = [
   // Kachel Klein, ab v0.5.0 (Konzept 3.6).
   "source_connect_plugin",
   "source_flash_backup",
+  // Ab v0.6.1: Das Boot-Medium von Klein ist als Freigabe „flash“ im Netz.
+  "source_flash_share",
   "source_guard_allows_self",
   // Kachel Groß, ab v0.5.1: keine Grenze für den ZFS-Cache eingetragen (Konzept 3.5).
   "target_arc_unlimited",
@@ -238,6 +240,12 @@ export const GUARD_ORDER_RESULTS = [
   "sending",
   "not_ready",
   "closed",
+  // Ab Version 6 (v0.6.1): Auftrag notify.
+  "notified",
+  "notify_off",
+  "notify_invalid",
+  "notify_limited",
+  "notify_failed",
 ] as const;
 export type GuardOrderResult = (typeof GUARD_ORDER_RESULTS)[number];
 
@@ -362,6 +370,8 @@ export interface GuardDetails {
   version: number;
   // Ab v0.5.5: Protokoll 3 oder 4 (Konzept 3.6).
   protocol: number;
+  // Ab Protokoll 5: Schalter „notify“ in source-guard.conf; null bei Wächter Version 5.
+  notify: boolean | null;
   started_at: string;
   allowed: GuardContainer[];
   run: GuardRun | null;

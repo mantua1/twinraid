@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -10,7 +11,7 @@ import pytest
 
 from tests.support.worker import TestWorker, make_worker
 from twinraid.integrations.mocks.lab import LabTimings, fault_flag, set_flag
-from twinraid.shared.actions import ActionName, ActionOutcome, Trigger
+from twinraid.shared.actions import ActionBlocker, ActionName, ActionOutcome, Trigger
 from twinraid.shared.ipc import AutoShutdownCancel, SyncStart, VmStart
 from twinraid.shared.schedule import AutoShutdownKind
 from twinraid.shared.status import ResourceState
@@ -220,4 +221,45 @@ async def test_auto_shutdown_cancel_through_the_handler(tmp_path: Path) -> None:
     assert worker.handler.snapshot().auto_shutdown is None
     response = await worker.handler.handle(AutoShutdownCancel(command="auto_shutdown_cancel"))
     assert response.ok is False
+    await worker.close()
+
+
+# --- Benachrichtigungen (ab v0.6.1) -------------------------------------------------------------
+
+
+async def test_failed_scheduled_run_is_reported(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    clock = Clock()
+    worker = make_worker(tmp_path, lab_timings=FAST_LAB, schedule_clock=clock)
+    set_flag(fault_flag(tmp_path, "sync-deletions"), True)
+    await _refresh(worker)
+    await _scheduled(worker, clock)
+    assert worker.sync.snapshot().history[0].result is ActionOutcome.CONFIRMATION_REQUIRED
+    await worker.notifier.tick()
+    assert "notification schedule_failed confirmation_required: notified" in caplog.text
+    await worker.close()
+
+
+async def test_a_run_by_hand_is_not_reported(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    worker = make_worker(tmp_path, lab_timings=FAST_LAB)
+    await _online(worker)
+    assert await worker.sync.request(ActionName.SYNC_START) is None
+    await _until(lambda: not worker.sync.is_running())
+    await worker.notifier.tick()
+    assert "notification" not in caplog.text
+    await worker.close()
+
+
+async def test_skipped_term_is_reported(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    worker = make_worker(tmp_path, lab_timings=FAST_LAB)
+    now = datetime.now(UTC)
+    worker.scheduler._record(now, ActionOutcome.SCHEDULE_SKIPPED, ActionBlocker.TARGET_OFFLINE, now)
+    await worker.notifier.tick()
+    assert "notification schedule_skipped target_offline: notified" in caplog.text
     await worker.close()

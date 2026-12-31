@@ -39,6 +39,7 @@ RELEASE_0_5_3_GUARD = "97f0eefda626f7623d780b5263b04fa752db091ff14c0908bd4e2d71b
 # (Version 6).
 RELEASE_0_5_5_GUARD = "e2d54cecfe6ed34cc3cf6a348f96b5487fde186dca5adb3fd0916f95c1ceb07b"
 HEADER_0_5_5_GUARD = "# TwinRaid: Wächter auf dem Host von Unraid Klein, Version 5 (Konzept 3.6)."
+HEADER_0_6_1_GUARD = "# TwinRaid: Wächter auf dem Host von Unraid Klein, Version 6 (Konzept 3.6)."
 HEADER_0_5_3_GUARD = "# TwinRaid: Wächter auf dem Host von Unraid Klein, Version 4 (Konzept 3.6)."
 HEADERS_0_5_2 = {
     "guard.sh": "# TwinRaid: SSH-Wächter auf Unraid Groß, Version 3 (Konzept 3.5, 3.7 und 5.6).",
@@ -208,13 +209,26 @@ def _section(number: int) -> str:
     return SETUP[start : SETUP.index(f"\n## {number + 1}. ", start)]
 
 
+def _section_26() -> str:
+    """Benachrichtigungen und Wächter 6 (v0.6.1)."""
+    start = SETUP.index("\n## 26. ")
+    end = SETUP.find("\n## 27. ", start)
+    return SETUP[start:] if end < 0 else SETUP[start:end]
+
+
+def _rollback_0_6_0() -> str:
+    section = _section_26()
+    return section[section.index("### 26.4 ") :]
+
+
 def _before_sync() -> str:
-    """Abschnitte 1 bis 15, 18, 19 und 21 bis 24 ohne den Rückweg auf 0.5.0: Stand v0.5.1."""
+    """Abschnitte 1 bis 15, 18, 19 und 21 bis 25 ohne den Rückweg auf 0.5.0: Stand v0.5.1."""
     return (
         SETUP.replace(_rollback_section(), "")
         .replace(_section(16), "")
         .replace(_section(17), "")
         .replace(_section(20), "")
+        .replace(_section_26(), "")
     )
 
 
@@ -316,6 +330,31 @@ def test_section_20_loads_the_guard_of_this_version() -> None:
     assert rollback == [RELEASE_0_5_3_GUARD] * 2
     assert "Rückweg beschrieben, bis 1.0 nicht auf den Servern geprüft." in _rollback_0_5_4()
     assert f"Die zweite Zeile lautet `{HEADER_0_5_5_GUARD}`" in _section(20)
+
+
+def test_section_26_loads_the_guard_of_this_version() -> None:
+    """Version 6 aus v0.6.1 mit der SHA-256 der Datei im Repo; der Rückweg Version 5."""
+    update = _section_26().replace(_rollback_0_6_0(), "")
+    documented = re.findall(r"([0-9a-f]{64})  /tmp/source-guard\.sh", update)
+    assert documented == [_sha256("source-guard.sh")] * 2
+    assert set(re.findall(r"mantua1/twinraid/(v[0-9.]+)/", update)) == {"v0.6.1"}
+    assert f"Die zweite Zeile lautet `{HEADER_0_6_1_GUARD}`" in update
+    header = (SCRIPTS / "source-guard.sh").read_text(encoding="utf-8").splitlines()[1]
+    assert header == HEADER_0_6_1_GUARD
+    rollback = _rollback_0_6_0()
+    documented = re.findall(r"([0-9a-f]{64})  /tmp/source-guard\.sh", rollback)
+    assert documented == [RELEASE_0_5_5_GUARD] * 2
+    assert set(re.findall(r"mantua1/twinraid/(v[0-9.]+)/", rollback)) == {"v0.6.0"}
+    # Version 5 kennt notify nicht: zuerst die Zeile entfernen, dann die alte Version holen.
+    assert rollback.index("sed -i '/^notify /d'") < rollback.index("wget -O /tmp/source-guard.sh")
+
+
+def test_blocks_in_section_26_that_change_something_check_the_server() -> None:
+    changing = [b for b in _blocks(_section_26()) if any(change in b for change in _CHANGES)]
+    assert len(changing) >= 5
+    for block in changing:
+        first = block.splitlines()[0]
+        assert first in (f"if {ON_KLEIN}; then", f"if {ON_KLEIN} &&"), first
 
 
 def test_section_20_waits_for_the_pause_of_the_guard() -> None:
@@ -654,8 +693,8 @@ def test_status_after_a_restart_waits_for_the_new_guard() -> None:
         # status mit dem Ergebnis nur, wenn der neue Stand da ist.
         shown = after[after.index('if [ -n "$NEU" ] && [ "$NEU" != "$ALT" ]; then') :]
         assert "source-guard.sh status" in shown.split("else")[0]
-    # Ab v0.5.5 kommt der Kasten in 20.2 dazu.
-    assert waiting == 5
+    # Ab v0.5.5 kommt der Kasten in 20.2 dazu, ab v0.6.1 der in 26.1.
+    assert waiting == 6
 
 
 # --- Echte Shares (Abschnitt 19, Konzept 10.2) ---

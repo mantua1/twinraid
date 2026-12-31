@@ -19,8 +19,8 @@ from pathlib import Path
 from typing import Any
 
 from tests.conftest import REPO_ROOT
-from tests.support.guard_protocol5 import parse_status_5
 from tests.support.reaper import kill_until_gone, marker_for
+from twinraid.integrations.source_guard import parse_status
 
 SCRIPT = REPO_ROOT / "host-scripts" / "source-guard.sh"
 EXAMPLE_CONF = REPO_ROOT / "host-scripts" / "source-guard.conf.example"
@@ -156,9 +156,8 @@ class Host:
     def status(self) -> Status:
         raw = self.status_file.read_bytes()
         result: Status = json.loads(raw)
-        # Jeder Status, den der Wächter hier schreibt, muss das Schema von TwinRaid erfüllen; die
-        # Teile von Protokoll 5 prüft bis TwinRaid 0.6.1 die Testhilfe (Version 6).
-        parse_status_5(raw)
+        # Jeder Status, den der Wächter hier schreibt, muss das Schema von TwinRaid erfüllen.
+        parse_status(raw)
         return result
 
     def wait_status(self, predicate: Callable[[Status], bool], timeout: float = 8) -> Status:
@@ -326,6 +325,8 @@ def make_host(tmp_path: Path, **constants: str) -> Host:
         "PLUGIN_DIR": str(root / "boot/config/plugins"),
         "LOADED_PLUGIN_DIR": str(root / "var/log/plugins"),
         "FLASHBACKUP_INI": str(root / "flashbackup.ini"),
+        "SEC_INI": str(root / "sec.ini"),
+        "SEC_NFS_INI": str(root / "sec_nfs.ini"),
     }
     text = SCRIPT.read_text()
     for name, value in {**paths, **_TEST_TIMES, **constants}.items():
