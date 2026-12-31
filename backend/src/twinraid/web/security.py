@@ -163,7 +163,9 @@ class BodyLimitMiddleware:
             await self._app(scope, receive, send)
             return
         length = Headers(scope=scope).get("content-length")
-        if length is not None and (not length.isdigit() or int(length) > self._max):
+        # isascii: isdigit nimmt auch hochgestellte Ziffern an, int() dann nicht.
+        valid = length is None or (length.isascii() and length.isdigit())
+        if not valid or (length is not None and int(length) > self._max):
             await self._too_large(scope, receive, send)
             return
 
