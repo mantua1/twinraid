@@ -44,6 +44,7 @@ Die Begriffe und Sicherheitsregeln stehen in [KONZEPT.md](KONZEPT.md).
 23. [Fehlerbilder und Abhilfe](#23-fehlerbilder-und-abhilfe)
 24. [Updates einspielen und Herkunft prüfen](#24-updates-einspielen-und-herkunft-prüfen)
 25. [Befehle der Admin-CLI](#25-befehle-der-admin-cli)
+26. [Benachrichtigungen und Wächter 6 (ab 0.6.1)](#26-benachrichtigungen-und-wächter-6-ab-061)
 
 ### So sind die Schritte zu lesen
 
@@ -3780,7 +3781,7 @@ Ab 0.6.0 führt TwinRaid den Zeitplan aus `twinraid.yaml` aus und kann Unraid Gr
 
 Der Wächter, `guard.sh` und `testdata.sh` ändern sich nicht. **Testumfang** (CLAUDE.md): Test 0 für die Anzeige; auf den Servern S1 (zugleich der Rauchtest) und S2. Die Termine mit Zeitumstellung, jede Sperre mit ihren Neuversuchen, jede Bedingung des Herunterfahrens und jede manuelle Aktion prüft die CI mit nachgebauter Uhr, dazu einen geplanten Lauf gegen den echten Wächter und das Herunterfahren nach dem Spielen gegen ein nachgebautes Groß. S1 und S2 heißen in diesem Abschnitt „S1 (0.6.0)“ und „S2 (0.6.0)“, damit sie nicht mit den Tests S1 und S2 aus 17.7 und 17.8 verwechselt werden.
 
-### 21.1 Test 0: Simulation (am PC, etwa 10 Minuten)
+### 21.1 Test 0: Simulation (am PC, etwa 8 Minuten)
 
 *Warum nicht in der CI:* Die CI prüft Termine, Sperren und Texte mit Tests. Wie die Kacheln im Browser aussehen und dass der Ablauf mit der echten Uhr des PCs ohne Eingriff durchläuft, zeigt nur der laufende Container.
 
@@ -3810,17 +3811,7 @@ Der Wächter, `guard.sh` und `testdata.sh` ändern sich nicht. **Testumfang** (C
    Im zweiten Terminal: `docker logs twinraid-dev 2>&1 | grep 'Next scheduled run'`. Erwartet: `Next scheduled run: … <Uhrzeit aus Schritt 1> Europe/Berlin (… UTC); wakes the target: yes; shuts it down afterwards: yes`.
 3. **Anzeige vor dem Termin.** Kachel **Sync**: „Nächster geplanter Lauf: <Tag>, <Datum>, <Uhrzeit>“ und „Ist Unraid Groß aus, wird es geweckt und danach heruntergefahren.“ **Einstellungen → Zeitplan**: „eingeschaltet“, drei Termine (heute, morgen, übermorgen), Herunterfahren nach dem geplanten Sync „ja, 1 min …“, nach dem Spielen „ja, 1 min …“ und der Satz zum Auslassen.
 4. **Der geplante Lauf.** Zur Uhrzeit aus Schritt 1 (spätestens 10 Sekunden danach): Groß „Startet …“, in der Kachel **Sync** „Geplanter Lauf (Termin …)“, der Sync läuft durch. Danach in der Kachel **Sync** „Letzter geplanter Lauf (Termin …): erfolgreich“ und in der Kachel **Unraid Groß** „Wird um hh:mm heruntergefahren (nach dem geplanten Sync).“ mit dem Button **Unraid Groß anlassen**. Etwa eine Minute später fährt Groß herunter; in der Kachel steht dann „Automatisches Herunterfahren … erfolgreich“.
-5. **Herunterfahren nach dem Spielen, mit „Groß anlassen“.** Kachel **Gaming-VM** → **Starten** (Groß ist aus und wird geweckt). Erwartet in der Kachel **Unraid Groß**: „Wird heruntergefahren (nach dem Spielen), sobald die VM aus ist.“ **Unraid Groß anlassen** (ohne Dialog). Erwartet: Die Zeile und der Button verschwinden. VM **Herunterfahren** → bestätigen; Groß bleibt auch nach zwei Minuten an. Dann Groß **Herunterfahren** → bestätigen.
-6. **Noch einmal ohne „Groß anlassen“.** **Starten** in der Kachel **Gaming-VM**, warten, bis die VM läuft, dann VM **Herunterfahren** → bestätigen. Erwartet: „Wird um hh:mm heruntergefahren (nach dem Spielen).“, etwa eine Minute später ist Groß aus.
-7. **Rundlauf:** `docker exec twinraid-dev twinraid-admin mock-tour on`, die Kacheln zwei Minuten beobachten. Erwartet nacheinander: „Geplanter Lauf wartet: der Wächter auf Unraid Klein hält die Pause zwischen zwei Läufen ein, neuer Versuch um … (längstens bis …)“, „Letzter geplanter Lauf (…): Termin ausgelassen“ in Rot mit Grund, „Wird um … heruntergefahren (nach dem geplanten Sync).“ und „Wird heruntergefahren (nach dem Spielen), sobald die VM aus ist.“ Danach `… mock-tour off`.
-8. **Auslassen über `twinraid.yaml`:** Container mit Strg+C beenden, dann:
-
-   ```bash
-   sed -i '/^  schedule:$/,/^    shutdown_after:/ s/^    enabled: true$/    enabled: false/' ~/twinraid-test0.yaml
-   grep -n -A1 '^  schedule:' ~/twinraid-test0.yaml
-   ```
-
-   `sed` ändert nur die Zeile `enabled` im Abschnitt `schedule`, nicht die unter `shutdown_target_after`. Erwartet: `enabled: false` direkt unter `schedule:`. Neu starten wie in Schritt 2. Erwartet: Kachel **Sync** „Zeitplan aus.“, im Startlog `Schedule: off (sync.schedule.enabled is false).`, **Einstellungen → Zeitplan** „aus“ ohne Termine. Danach die Zeile mit `… s/^    enabled: false$/    enabled: true/' …` (sonst wie oben) zurückstellen.
+5. **Fertig.** Mehr gehört nicht zu Test 0: „Groß anlassen“, das Herunterfahren nach dem Spielen, die übrigen Texte und den ausgeschalteten Zeitplan prüft die CI. Container mit Strg+C beenden.
 
 ### 21.2 Vor dem Update: Zeitplan in `twinraid.yaml` prüfen
 
@@ -3947,7 +3938,7 @@ Seit 0.4.3 liest TwinRaid die VM per SSH über `guard.sh` und braucht keinen API
 | Klein: **Wächter: source-guard.conf ist ungültig** | Fehler in `source-guard.conf`; die Kachel nennt Grund und Zeile | `bash /boot/config/twinraid/source-guard.sh check-config` zeigt dasselbe; korrigieren, dann `… restart` |
 | Klein: **Wächter: Docker ist … nicht erreichbar** | Kurz nach dem Start von Klein normal: Der Wächter startet vor Docker | Verschwindet von selbst; bleibt es, den Docker-Dienst von Klein prüfen |
 | Klein: **Wächter hat seinen Zustand verloren** | Sein Ordner `private/` fehlt, meist nach einem Eingriff von Hand | Die genannten Container in Unraid prüfen und von Hand starten, dann `… restart` |
-| Klein: **Status des Wächters ungültig: … anderes Protokoll** | `source-guard.sh` passt nicht zur installierten Version von TwinRaid. TwinRaid 0.5.1 und 0.5.2 verlangen Version 2 oder 3 (Protokoll 2), TwinRaid 0.5.3 und 0.5.4 nehmen auch Version 4 (Protokoll 3), TwinRaid 0.5.5 nimmt Version 4 und 5 (Protokoll 3 und 4), aber nicht mehr 2 und 3. Meist: TwinRaid ist noch 0.5.2, aber `source-guard.sh` schon Version 4 | Erst TwinRaid aktualisieren (17.3, Punkt 1). Soll es bei 0.5.2 bleiben, `source-guard.sh` Version 3 zurückholen wie in 17.13, Punkte 2 und 3 (erst die Zeile `min_snapshot_interval_minutes` entfernen) |
+| Klein: **Status des Wächters ungültig: … anderes Protokoll** | `source-guard.sh` passt nicht zur installierten Version von TwinRaid. TwinRaid 0.5.1 und 0.5.2 verlangen Version 2 oder 3 (Protokoll 2), TwinRaid 0.5.3 und 0.5.4 nehmen auch Version 4 (Protokoll 3), TwinRaid 0.5.5 und 0.6.0 nehmen Version 4 und 5 (Protokoll 3 und 4), TwinRaid 0.6.1 nimmt Version 5 und 6 (Protokoll 4 und 5). Die Kachel nennt die Version, die zu kopieren ist. Beim Umstieg auf 0.5.3 meist: TwinRaid ist noch 0.5.2, aber `source-guard.sh` schon Version 4 | Erst TwinRaid aktualisieren (17.3, Punkt 1). Soll es bei 0.5.2 bleiben, `source-guard.sh` Version 3 zurückholen wie in 17.13, Punkte 2 und 3 (erst die Zeile `min_snapshot_interval_minutes` entfernen) |
 | Klein: **… ist nach dem Lauf nicht wieder gestartet** | Ein angehaltener Container startete nicht wieder | In Unraid den Container ansehen und von Hand starten |
 | Hinweis: **Die Erlaubnisliste des Wächters … enthält den Container von TwinRaid** | In `source-guard.conf` steht TwinRaid unter `allow` | Die Zeile löschen, `… restart`; TwinRaid wird nie angehalten |
 | Klein: **Das Dataset mainpool/… fehlt** oder **Kompression ist … aus** | Ein Dataset aus `source-guard.conf` gibt es nicht, oder bei ihm ist `compression=off` | Share anlegen bzw. den Namen prüfen; in Unraid in den Einstellungen des Pools „Compression on“ wählen. `on` und `lz4` sind beide in Ordnung |
@@ -3988,6 +3979,10 @@ Seit 0.4.3 liest TwinRaid die VM per SSH über `guard.sh` und braucht keinen API
 | Sync: **Letzter geplanter Lauf (Termin …): Freigabe nötig** (ab 0.6.0) | Der geplante Lauf hätte mehr als `max_deletions` gelöscht oder eine Share ist stark geschrumpft; er fragt nicht nach und hat nichts gesendet | Bericht ansehen; stimmen die Löschungen, **Jetzt synchronisieren** und im Dialog freigeben |
 | Groß: **Wird um … heruntergefahren (nach dem geplanten Sync / nach dem Spielen)** (ab 0.6.0) | TwinRaid hat Groß selbst geweckt und fährt es nach der Wartezeit herunter | Wer an Groß arbeiten will, drückt vorher **Unraid Groß anlassen** |
 | Groß: **Wird heruntergefahren (…), sobald …** (ab 0.6.0) | Eine Bedingung fehlt noch, etwa die Gaming-VM läuft oder eine weitere VM | Normal; die Wartezeit beginnt, sobald alles passt |
+| Groß geht nach jedem Herunterfahren **nach wenigen Sekunden von selbst wieder an**; das Aktionslog von TwinRaid zeigt kein Wecken | Nicht TwinRaid: Ein Gerät im Server weckt ihn, meist über PCIe. Das Wecken über PCIe lässt sich nicht einfach abschalten, denn Wake-on-LAN braucht es | Im BIOS nacheinander: WLAN/Bluetooth abschalten, wenn der Server sie nicht braucht; Wecken durch USB und Uhrzeit (RTC) aus; BIOS aktualisieren (setzt oft alle Einstellungen zurück, vorher fotografieren). „ErP“ bleibt aus, sonst geht Wake-on-LAN nicht. Danach prüfen: herunterfahren, 3 Minuten aus, wecken |
+| VM startet nach einem BIOS-Update nicht: `Failed to set group container: Invalid argument`, im Kernel-Log von Groß `1:1 IOMMU mapping` | Das BIOS verlangt für die Grafikkarte eine feste Speicherzuordnung | Im BIOS „Kernel DMA Protection“ und „Pre-boot DMA Protection“ abschalten, IOMMU bleibt an |
+| Keine Benachrichtigung trotz gescheitertem geplanten Sync (ab 0.6.1) | `notify on` fehlt in `source-guard.conf`, der Wächter wurde danach nicht neu gestartet, oder in Unraid ist für die Stufe kein Weg eingeschaltet | 26.2 und 26.3; das Log von TwinRaid nennt den Grund (`notification … not sent: …`). War der Wächter selbst nicht aktiv, kann er auch nichts melden |
+| Klein: **Das Boot-Medium … ist als Freigabe „flash“ im Netz sichtbar** (ab 0.6.1) | Auf dem Stick liegen SSH-Keys und die Konfiguration des Wächters | **Main → Flash** → **SMB Security Settings** und, falls vorhanden, **NFS Security Settings**: *Export* auf **No** |
 | Groß (rot): **Zuletzt: Automatisches Herunterfahren – …** (ab 0.6.0) | Beim Herunterfahren lief doch eine VM, ein Empfang oder `guard.sh` lehnte ab | Groß bleibt an; es gibt keinen zweiten Versuch. Den Grund aus der Meldung prüfen, dann von Hand **Herunterfahren** |
 | Hinweis Kachel Klein: „Die neue Basis von … ist nicht gehalten …“ | Nach dem Senden hat der Wächter den Snapshot nicht mit einem Hold festgehalten, oder auf Klein fehlt die Basis ganz | Der nächste erfolgreiche Sync behebt das. Endet er mit „fehlt die Basis“, wie in 16.17 |
 | Hinweis: **Auf … ist keine Grenze für den ZFS-Cache eingetragen** | Bei `zfs_arc_max` steht in Unraid `0` | Auf Groß *Settings → Disk Settings* → **Tunable (zfs_arc_max)** eintragen (13.6) |
@@ -4136,3 +4131,156 @@ Alle Befehle laufen in der **Container-Konsole**.
 | `… bulk <GiB> [Ordner]` | ab 0.5.3, auf Klein: legt 1 bis 500 GiB Zufallsdaten in Dateien zu 1 GiB an, nur in `/mnt/mainpool/twinraidtest/kopie` (ohne Angabe) oder `…/kopie2`, nur in einen neuen Ordner und nur, wenn danach noch 20 % von `mainpool` frei sind (16.11) |
 
 **Machbarkeitstest Z1** (ab 0.5.0, 13.3): `bash /tmp/zfs-check.sh target` auf Groß, `… source` auf Klein, `… cleanup target|source` nach einem harten Abbruch.
+
+---
+
+## 26. Benachrichtigungen und Wächter 6 (ab 0.6.1)
+
+Ab 0.6.1 meldet sich TwinRaid über die Benachrichtigungen von Unraid Klein, wenn ein geplanter Sync scheitert, ausgelassen oder verpasst wird oder Unraid Groß danach nicht heruntergefahren werden konnte (Konzept 3.6 und 4.8). Der Wächter meldet zusätzlich selbst, wenn er einen Lauf ohne TwinRaid beenden musste oder ein angehaltener Container nicht wieder läuft. Betreff und Text stehen fest im Wächter; TwinRaid schickt nur Ereignis und Grund. Außerdem räumt Version 6 alte Lesezeichen auf Klein auf und meldet, wenn das Boot-Medium als Freigabe „flash“ im Netz sichtbar ist.
+
+`guard.sh` und `testdata.sh` ändern sich nicht. **Testumfang** (CLAUDE.md): kein Test 0, denn neu ist in der Oberfläche nur eine Zeile unter Einstellungen. Auf den Servern W13 und S3 (zugleich der Rauchtest): Dass Unraids echtes Skript `notify` den Aufruf annimmt und die Meldung ankommt, kann die CI nicht prüfen.
+
+### 26.1 Update in dieser Reihenfolge
+
+Erst TwinRaid, dann `source-guard.sh` Version 6. TwinRaid 0.6.1 arbeitet mit `source-guard.sh` 5 und 6; TwinRaid 0.6.0 nimmt Version 6 nicht an (`protocol_mismatch`).
+
+1. **TwinRaid aktualisieren:** Reiter **Docker** → bei *TwinRaid* **update ready** → **Update**. Erwartet: Kachel **Unraid Klein** „Wächter: aktiv …“, **Einstellungen → Wächter auf …** Version 5 und „Benachrichtigungen: nicht verfügbar (Wächter Version 5)“.
+
+2. **Test W13: `source-guard.sh` Version 6 auf Klein**, im Unraid-Terminal von **Klein**:
+
+   ```bash
+   if [ -f /boot/config/twinraid/source-guard.sh ] && [ ! -f /boot/config/twinraid/guard.sh ]; then
+     wget -O /tmp/source-guard.sh \
+       https://raw.githubusercontent.com/mantua1/twinraid/v0.6.1/host-scripts/source-guard.sh
+     echo "ad805b038254771cd3000264bbcda8d1d530ff1a8bb45021ea0c3c5d7d182902  /tmp/source-guard.sh" | sha256sum -c
+   else
+     echo "Nichts getan: Das ist nicht Klein. Diesen Kasten im Unraid-Terminal von Klein einfügen."
+   fi
+   ```
+
+   Erwartet als letzte Zeile `/tmp/source-guard.sh: OK`. Steht dort `FAILED`, hier abbrechen; der nächste Kasten kopiert dann ohnehin nichts.
+
+   ```bash
+   if [ -f /boot/config/twinraid/source-guard.sh ] && [ ! -f /boot/config/twinraid/guard.sh ] &&
+     echo "ad805b038254771cd3000264bbcda8d1d530ff1a8bb45021ea0c3c5d7d182902  /tmp/source-guard.sh" | sha256sum -c --status; then
+     cp /tmp/source-guard.sh /boot/config/twinraid/source-guard.sh.neu
+     mv /boot/config/twinraid/source-guard.sh.neu /boot/config/twinraid/source-guard.sh
+     head -2 /boot/config/twinraid/source-guard.sh
+   else
+     echo "Nichts kopiert: Das ist nicht Klein, oder die SHA-256 von /tmp/source-guard.sh stimmt nicht."
+   fi
+   ```
+
+   Die zweite Zeile lautet `# TwinRaid: Wächter auf dem Host von Unraid Klein, Version 6 (Konzept 3.6).` Dann den Wächter neu starten. Der Kasten tut das nur, wenn kein Lauf und kein Job offen ist, denn `restart` bräche eine Übertragung ab:
+
+   ```bash
+   if [ -f /boot/config/twinraid/source-guard.sh ] && [ ! -f /boot/config/twinraid/guard.sh ]; then
+     ST=$(bash /boot/config/twinraid/source-guard.sh status)
+     if printf '%s' "$ST" | grep -q '"run":null' && printf '%s' "$ST" | grep -q -E '"job":(null|\{"id":[0-9]+,"state":"(closed|done|failed)")'; then
+       ALT=$(printf '%s' "$ST" | grep -o '"started_at":[0-9]*')
+       bash /boot/config/twinraid/source-guard.sh restart
+       for i in $(seq 20); do
+         NEU=$(bash /boot/config/twinraid/source-guard.sh status | grep -o '"started_at":[0-9]*')
+         [ -n "$NEU" ] && [ "$NEU" != "$ALT" ] && break
+         sleep 1
+       done
+       if [ -n "$NEU" ] && [ "$NEU" != "$ALT" ]; then
+         bash /boot/config/twinraid/source-guard.sh status | grep -o -E '"protocol":[0-9]+|"version":[0-9]+'
+       else
+         echo "Noch kein neuer Status nach 20 s; siehe den Text unter dem Kasten."
+       fi
+     else
+       echo "Nicht neu gestartet: Ein Lauf oder ein Job ist offen. Warten und den Kasten wiederholen."
+     fi
+   else
+     echo "Nichts getan: Das ist nicht Klein. Diesen Kasten im Unraid-Terminal von Klein einfügen."
+   fi
+   ```
+
+   Erwartet: `Der Wächter wurde gestartet.`, dann `"protocol":5` und `"version":6`. Der Kasten wartet bis zu 20 Sekunden auf den ersten Status des neu gestarteten Wächters. Meldet er „Noch kein neuer Status“, in einer Minute diese Zeile einfügen:
+
+   ```bash
+   bash /boot/config/twinraid/source-guard.sh status | grep -o -E '"protocol":[0-9]+|"version":[0-9]+'
+   ```
+
+   Danach in TwinRaid: Kachel **Unraid Klein** „Wächter: aktiv …“, **Einstellungen → Wächter auf …** Version 6.
+
+### 26.2 Benachrichtigungen einschalten
+
+1. **Unraid:** auf **Klein** unter **Settings → Notifications** ansehen, wohin Meldungen der Stufen *Notices*, *Warnings* und *Alerts* gehen (Browser, E-Mail, Agent). *Browser* allein zeigt sie nur in der WebGUI von Klein.
+2. **Wächter:** im Unraid-Terminal von **Klein**. Der Kasten hängt die Zeile nur an, wenn noch keine `notify`-Zeile da ist:
+
+   ```bash
+   if [ -f /boot/config/twinraid/source-guard.sh ] && [ ! -f /boot/config/twinraid/guard.sh ]; then
+     F=/boot/config/twinraid/source-guard.conf
+     if ! grep -q '^notify ' "$F"; then
+       [ -z "$(tail -c 1 "$F")" ] || echo >> "$F"
+       echo 'notify on' >> "$F"
+     fi
+     grep -n '^notify ' "$F"
+     bash /boot/config/twinraid/source-guard.sh check-config
+   else
+     echo "Nichts getan: Das ist nicht Klein. Diesen Kasten im Unraid-Terminal von Klein einfügen."
+   fi
+   ```
+
+   Erwartet: `notify on` und keine Fehlermeldung von `check-config`. Dann den Kasten zum Neustart aus 26.1, Punkt 2 noch einmal einfügen. Danach **Einstellungen → Wächter auf …**: „Benachrichtigungen: an“.
+
+### 26.3 Test S3: echte Benachrichtigung (zugleich Rauchtest)
+
+*Warum nicht in der CI:* Dort ruft der Wächter ein nachgebautes `notify` auf.
+
+1. In `twinraid.yaml` unter `sync.schedule` die Zeile `notify_success: true` ergänzen und `time` und `days` auf heute, in etwa 10 Minuten, stellen (mit `nano`, wie in 21.2). `docker restart TwinRaid`.
+2. Unraid Groß ist aus. Zur Uhrzeit nichts drücken: Groß wird geweckt, der Sync läuft durch.
+3. Erwartet spätestens eine Minute nach dem Sync: in Unraid auf Klein die Meldung „TwinRaid: Geplanter Sync erfolgreich“, und zwar auf jedem Weg, der in 26.2 für *Notices* eingeschaltet ist. Im Log von TwinRaid steht `notification schedule_ok -: notified`.
+4. Bevor Groß herunterfährt (5 Minuten): `testdata.sh report source` auf Klein und `report target` auf Groß wie in 17.7. Erwartet: beide `Alles in Ordnung.` und `Exit: 0`.
+5. `time` und `days` zurückstellen. `notify_success` kann bleiben: Dann kommt nach jedem geplanten Sync eine Meldung, auch wenn alles gut ging.
+
+Kommt keine Meldung, nennt das Log von TwinRaid den Grund: `notify_off` (Zeile fehlt oder kein Neustart), `notify_limited` (mehr als eine Meldung je Minute oder 20 am Tag), `notify_failed` (Unraids Skript scheiterte; Zeile im Syslog von Klein).
+
+### 26.4 Abschluss und Rückweg auf 0.6.0
+
+Die Ergebnisse von W13 und S3 im Pull Request festhalten, nur mit „Klein“ und „Groß“.
+
+**Rückweg auf 0.6.0:** *Rückweg beschrieben, bis 1.0 nicht auf den Servern geprüft.* Umgekehrte Reihenfolge:
+
+1. **Zeile `notify` entfernen,** denn Version 5 kennt sie nicht und startet mit ihr nicht (`config_invalid`):
+
+   ```bash
+   if [ -f /boot/config/twinraid/source-guard.sh ] && [ ! -f /boot/config/twinraid/guard.sh ]; then
+     sed -i '/^notify /d' /boot/config/twinraid/source-guard.conf
+     grep -c '^notify ' /boot/config/twinraid/source-guard.conf
+   else
+     echo "Nichts getan: Das ist nicht Klein. Diesen Kasten im Unraid-Terminal von Klein einfügen."
+   fi
+   ```
+
+   Erwartet: `0`.
+2. **`source-guard.sh` Version 5** aus 0.6.0 auf Klein:
+
+   ```bash
+   if [ -f /boot/config/twinraid/source-guard.sh ] && [ ! -f /boot/config/twinraid/guard.sh ]; then
+     wget -O /tmp/source-guard.sh \
+       https://raw.githubusercontent.com/mantua1/twinraid/v0.6.0/host-scripts/source-guard.sh
+     echo "e2d54cecfe6ed34cc3cf6a348f96b5487fde186dca5adb3fd0916f95c1ceb07b  /tmp/source-guard.sh" | sha256sum -c
+   else
+     echo "Nichts getan: Das ist nicht Klein. Diesen Kasten im Unraid-Terminal von Klein einfügen."
+   fi
+   ```
+
+   Erwartet als letzte Zeile `/tmp/source-guard.sh: OK`. Steht dort `FAILED`, hier abbrechen; der nächste Kasten kopiert dann ohnehin nichts.
+
+   ```bash
+   if [ -f /boot/config/twinraid/source-guard.sh ] && [ ! -f /boot/config/twinraid/guard.sh ] &&
+     echo "e2d54cecfe6ed34cc3cf6a348f96b5487fde186dca5adb3fd0916f95c1ceb07b  /tmp/source-guard.sh" | sha256sum -c --status; then
+     cp /tmp/source-guard.sh /boot/config/twinraid/source-guard.sh.neu
+     mv /boot/config/twinraid/source-guard.sh.neu /boot/config/twinraid/source-guard.sh
+     head -2 /boot/config/twinraid/source-guard.sh
+   else
+     echo "Nichts kopiert: Das ist nicht Klein, oder die SHA-256 von /tmp/source-guard.sh stimmt nicht."
+   fi
+   ```
+
+   Die zweite Zeile nennt `Version 5`. Dann der Kasten aus 26.1, Punkt 2 (Neustart mit Prüfung): `"protocol":4`, `"version":5`.
+3. **TwinRaid 0.6.0:** Reiter **Docker** → Symbol *TwinRaid* → **Edit** → **Repository** `ghcr.io/mantua1/twinraid:0.6.0` → **Apply**.
+4. Zurück auf 0.6.1 mit **Repository** `ghcr.io/mantua1/twinraid:latest` → **Apply** und dann wie in 26.1, Punkt 2.
