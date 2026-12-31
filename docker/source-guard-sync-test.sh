@@ -282,7 +282,7 @@ EOF
 /bin/bash "${SOURCE_GUARD}" start
 wait_status zfs.state ok 30
 expect_equal "guard active" "$(status_field error)" "null"
-expect_equal "protocol 4" "$(status_field protocol):$(status_field version)" "4:5"
+expect_equal "protocol 5" "$(status_field protocol):$(status_field version)" "5:6"
 expect_equal "snapshot interval in limits" "$(status_field limits.min_snapshot_interval_minutes)" "30"
 
 echo "== Erster Lauf: vollständig"
