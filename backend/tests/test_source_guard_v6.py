@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from tests import test_source_guard_jobs as jobs
+from tests.conftest import REPO_ROOT
 from tests.support.source_guard_host import DEFAULT_CONF, SCRIPT, Host, make_host, order_line
 from tests.test_source_guard_jobs import (
     BASE,
@@ -574,3 +575,20 @@ def test_make_host_knows_notify(tmp_path: Path) -> None:
     host = make_host(tmp_path)
     assert (host.tmp / "bin" / "notify").exists()
     assert DEFAULT_CONF in host.conf.read_text()
+
+
+def test_configuration_of_the_installation_guide_starts(make: Callable[..., Host]) -> None:
+    """docs/INSTALLATION.md: Test-Share ohne Container, Ziel und notify on (ab v1.0.0)."""
+    guide = (REPO_ROOT / "docs" / "INSTALLATION.md").read_text(encoding="utf-8")
+    match = re.search(r"printf '(dataset [^']*)' \"\$GROSS\"", guide)
+    assert match is not None
+    host = make()
+    host.configure(match[1].replace("\\n", "\n") % "192.0.2.11")
+    started(host)
+    status = host.status()
+    assert status["error"] is None
+    assert status["allowed"] == []
+    assert status["notify"] == "on"
+    assert status["target"]["configured"] is True
+    checked = host.command("check-config")
+    assert "Konfiguration in Ordnung: 0 Container freigegeben, 1 Datasets." in checked.stdout
