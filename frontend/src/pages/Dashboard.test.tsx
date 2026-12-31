@@ -279,7 +279,7 @@ describe("actions", () => {
     };
     const { vm } = await openDashboard({ status });
     expect(await within(vm).findByTestId("action-result")).toHaveTextContent(
-      "guard.sh auf dem Server hat den Befehl abgelehnt (guard.sh Version 3 kopiert, Zeilen in authorized_keys richtig?).",
+      "guard.sh auf dem Server hat den Befehl abgelehnt (guard.sh Version 4 kopiert, Zeilen in authorized_keys richtig?).",
     );
   });
 

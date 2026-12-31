@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { CA_CERTIFICATE_URL } from "@/api/client";
 import type { AppInfo, StatusNotice, StatusSnapshot, TargetZfs, TlsInfo } from "@/api/types";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { NewShareCard } from "@/components/NewShareCard";
 import { NoticeList } from "@/components/NoticeList";
 import { ScheduleSettingsCard } from "@/components/ScheduleSettingsCard";
 import { SourceGuardCard } from "@/components/SourceGuardCard";
@@ -254,6 +255,9 @@ export function SettingsPage({ info, tls, status, onBack }: SettingsPageProps) {
           check={status.source_guard.details?.target_check ?? null}
           names={names}
         />
+      )}
+      {names !== null && status !== null && (
+        <NewShareCard levels={status.sync.levels} names={names} />
       )}
       {names !== null && status !== null && (
         <ScheduleSettingsCard schedule={status.schedule} target={names.target} />

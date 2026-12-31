@@ -50,9 +50,9 @@
       "ssh_host_key_mismatch": "SSH-Hostkey des Servers hat sich geändert – prüfen und neu bestätigen",
       "ssh_auth_failed": "Der Server lehnt den SSH-Key „status“ ab (Users → root → SSH authorized keys prüfen)",
       "ssh_unreachable": "SSH auf dem Server nicht erreichbar (Use SSH eingeschaltet?)",
-      "ssh_denied": "guard.sh lehnt ab – guard.sh Version 3 nach /boot/config/twinraid/ kopieren und die Zeile für den Key „status“ prüfen",
+      "ssh_denied": "guard.sh lehnt ab – guard.sh Version 4 nach /boot/config/twinraid/ kopieren und die Zeile für den Key „status“ prüfen",
       "ssh_failed": "SSH-Verbindung fehlgeschlagen",
-      "guard_outdated": "guard.sh auf dem Server ist zu alt – Version 3 nach /boot/config/twinraid/ kopieren",
+      "guard_outdated": "guard.sh auf dem Server ist zu alt – Version 4 nach /boot/config/twinraid/ kopieren",
       "vm_not_configured": "VM auf dem Server nicht eingetragen (/boot/config/twinraid/power.conf)",
       "vm_service_unavailable": "VM-Dienst nicht bereit"
     },
@@ -63,6 +63,7 @@
     "notices": {
       "target_connect_plugin": "Auf {{target}} ist das Plugin Unraid Connect installiert. Es verbindet den Server mit der Cloud von Unraid; mit Flash Backup läge eine unverschlüsselte Kopie des USB-Sticks dort, darunter die SSH-Hostkeys des Servers.",
       "target_flash_backup": "Flash Backup von Unraid Connect ist auf {{target}} aktiv.",
+      "target_flash_share": "Das Boot-Medium von {{target}} ist als Freigabe „flash“ im Netz sichtbar. Dort liegen guard.sh, die SSH-Hostkeys und authorized_keys. In Unraid unter Main → Flash → SMB Security Settings (und NFS) Export auf „No“ stellen.",
       "vm_name_mismatch": "Die VM aus power.conf auf {{target}} heißt anders als gaming_vm.unraid_vm_name. Bitte die UUID in power.conf prüfen.",
       "source_connect_plugin": "Auf {{target}} ist das Plugin Unraid Connect installiert. Dort liegt auf dem Boot-Medium der Key „sync“ (ab v0.5.1); mit Flash Backup läge eine unverschlüsselte Kopie davon in der Cloud von Unraid.",
       "source_flash_backup": "Flash Backup von Unraid Connect ist auf {{target}} aktiv.",
@@ -224,6 +225,28 @@
       "oldest": "ältester",
       "props": "Eigenschaften"
     },
+    "newShare": {
+      "title": "Neue Share einrichten",
+      "description": "Zeigt die Zeilen für die drei Ebenen. TwinRaid ändert keine Datei; eintragen musst du sie selbst.",
+      "name": "Name der Share",
+      "file": "Datei: {{file}}",
+      "present": "steht schon da",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "copyLabel": "Zeile für {{file}} kopieren",
+      "copyFailed": "Kopieren hat nicht geklappt. Bitte die Zeile markieren und von Hand kopieren.",
+      "steps": {
+        "target": "{{target}}: mirror.conf",
+        "source": "{{source}}: source-guard.conf, danach „source-guard.sh restart“",
+        "config": "{{source}}: twinraid.yaml unter sync.shares, danach TwinRaid neu starten"
+      },
+      "problems": {
+        "invalid": "Erlaubt sind Buchstaben ohne Umlaute, Ziffern, Punkt, Unterstrich und Bindestrich; am Anfang ein Buchstabe oder eine Ziffer, höchstens 64 Zeichen.",
+        "forbidden": "Diese Share darf nie gespiegelt werden: Dort liegen VM-Festplatten, docker.img oder libvirt.img.",
+        "duplicate": "In twinraid.yaml steht schon eine Share mit diesem Namen in anderer Schreibweise."
+      },
+      "hint": "In dieser Reihenfolge eintragen und dazwischen keinen Sync starten. Vorprüfung, sichere Kästen und Container, die in die Share schreiben (allow): docs/EINRICHTUNG.md, Abschnitt 19."
+    },
     "schedule": {
       "title": "Zeitplan",
       "description": "Der Zeitplan steht in twinraid.yaml unter sync.schedule und ist hier nur zu lesen.",
@@ -384,7 +407,7 @@
       "ssh_host_key_mismatch": "Der SSH-Hostkey des Servers hat sich geändert. Prüfen und neu bestätigen.",
       "ssh_auth_failed": "Der Server lehnt den SSH-Key ab (Users → root → SSH authorized keys prüfen).",
       "ssh_unreachable": "SSH auf dem Server ist nicht erreichbar (Use SSH eingeschaltet?).",
-      "ssh_denied": "guard.sh auf dem Server hat den Befehl abgelehnt (guard.sh Version 3 kopiert, Zeilen in authorized_keys richtig?).",
+      "ssh_denied": "guard.sh auf dem Server hat den Befehl abgelehnt (guard.sh Version 4 kopiert, Zeilen in authorized_keys richtig?).",
       "ssh_failed": "Die SSH-Verbindung ist fehlgeschlagen.",
       "remote_failed": "Der Befehl ist auf dem Server fehlgeschlagen.",
       "shutdown_timeout": "Der Server war nach 15 Minuten noch erreichbar.",
@@ -393,7 +416,7 @@
       "other_vms_running": "Der Server wurde nicht ausgeschaltet, weil noch weitere VMs liefen.",
       "vm_not_configured": "Die VM ist auf dem Server nicht eingetragen (/boot/config/twinraid/power.conf).",
       "vm_service_unavailable": "Der VM-Dienst auf dem Server antwortet nicht.",
-      "guard_outdated": "guard.sh auf dem Server ist zu alt; Version 3 nach /boot/config/twinraid/ kopieren.",
+      "guard_outdated": "guard.sh auf dem Server ist zu alt; Version 4 nach /boot/config/twinraid/ kopieren.",
       "watch_interrupted": "Die Statusverbindung zum Server war unterbrochen.",
       "vm_running": "Der Server wurde nicht ausgeschaltet, weil die VM noch lief.",
       "vm_memory_low": "Auf dem Server ist nicht genug Arbeitsspeicher frei, um die VM zu starten.",
@@ -716,9 +739,9 @@
       "host_key_mismatch": "Hostkey von {{target}} hat sich geändert; prüfen und neu bestätigen",
       "auth_failed": "{{target}} lehnt den Key „sync“ ab (Zeile in authorized_keys prüfen)",
       "unreachable": "SSH auf {{target}} nicht erreichbar",
-      "denied": "guard.sh auf {{target}} lehnt ab (Version 3 kopiert?)",
+      "denied": "guard.sh auf {{target}} lehnt ab (Version 4 kopiert?)",
       "ssh_failed": "SSH-Verbindung fehlgeschlagen",
-      "bad_answer": "unerwartete Antwort von guard.sh (Version 3 kopiert?)"
+      "bad_answer": "unerwartete Antwort von guard.sh (Version 4 kopiert?)"
     },
     "orders": {
       "job_open": "auf {{source}} ist noch ein Job offen",
@@ -837,7 +860,7 @@
       "host_key_mismatch": "Hostkey von {{target}} hat sich geändert; prüfen und neu bestätigen",
       "auth_failed": "{{target}} lehnt den Key „sync“ ab (Zeile in authorized_keys prüfen)",
       "unreachable": "SSH auf {{target}} nicht erreichbar",
-      "denied": "guard.sh auf {{target}} lehnt ab (Version 3 kopiert?)",
+      "denied": "guard.sh auf {{target}} lehnt ab (Version 4 kopiert?)",
       "ssh_failed": "SSH-Verbindung fehlgeschlagen",
       "base_missing": "die Basis auf {{source}} fehlt",
       "not_ready": "ein Share war nicht bereit zum Senden",
