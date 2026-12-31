@@ -17,7 +17,7 @@ Object.defineProperty(window, "matchMedia", {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
       dispatchEvent: () => false,
-    }) as MediaQueryList,
+    }) as unknown as MediaQueryList,
 });
 
 // jsdom kennt showModal() und close() von <dialog> nicht; der Browser schon.
