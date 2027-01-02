@@ -87,7 +87,8 @@ export function dataset(
 /** Aktiver Wächter auf Klein mit einem freigegebenen Container (Konzept 3.6). */
 export const GUARD_DETAILS: GuardDetails = {
   version: 5,
-  protocol: 4,
+  protocol: 5,
+  notify: true,
   started_at: "2026-10-13T08:00:00Z",
   allowed: [{ name: "twinraid-testcontainer", state: "running" }],
   run: null,

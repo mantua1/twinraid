@@ -334,6 +334,8 @@ class MockJobs:
                     update={"state": GuardJobState.SENDING, "deadline": now + SEND_DEADLINE}
                 )
                 return GuardOrderResult.SENDING
+            case GuardOrder.NOTIFY:
+                return GuardOrderResult.NOTIFIED
             case GuardOrder.CLOSE:
                 if job is None or not open_job:
                     return GuardOrderResult.NO_JOB

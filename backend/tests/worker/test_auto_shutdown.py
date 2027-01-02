@@ -371,3 +371,20 @@ async def test_vm_running_at_execution_keeps_the_target_on(auto: Auto) -> None:
     assert auto.setup.last("target") is ActionOutcome.VM_RUNNING
     assert auto.target() is ResourceState.ONLINE
     assert auto.setup.monitor.current().vm.state is ResourceState.ONLINE
+
+
+async def test_a_refused_automatic_shutdown_is_reported(auto: Auto) -> None:
+    """Ab v0.6.1: nur das automatische Herunterfahren meldet, nie der Button."""
+    reported: list[ActionOutcome] = []
+
+    class Recorder:
+        def automatic_shutdown_failed(self, outcome: ActionOutcome) -> None:
+            reported.append(outcome)
+
+    auto.setup.actions.attach_notifier(Recorder())
+    await auto.play_until_vm_off()
+    await auto.tick()
+    set_flag(fault_flag(auto.setup.dir, "ssh-denied"), True)
+    auto.time.advance(15 * 60)
+    await auto.tick()
+    assert reported == [ActionOutcome.SSH_DENIED]

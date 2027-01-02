@@ -63,6 +63,8 @@ _TOOLS = (
     "ssh-keygen",
     "ssh-keyscan",
     "ip",
+    # Unraids Skript für Benachrichtigungen (ab Version 6).
+    "notify",
 )
 
 Status = dict[str, Any]
@@ -317,11 +319,14 @@ def make_host(tmp_path: Path, **constants: str) -> Host:
         "SSH_KEYGEN": str(bin_dir / "ssh-keygen"),
         "SSH_KEYSCAN": str(bin_dir / "ssh-keyscan"),
         "IP": str(bin_dir / "ip"),
+        "NOTIFY": str(bin_dir / "notify"),
         "SYNC_KEY": str(root / "boot/config/twinraid/ssh-sync"),
         "KNOWN_HOSTS": str(root / "boot/config/twinraid/target-known-hosts"),
         "PLUGIN_DIR": str(root / "boot/config/plugins"),
         "LOADED_PLUGIN_DIR": str(root / "var/log/plugins"),
         "FLASHBACKUP_INI": str(root / "flashbackup.ini"),
+        "SEC_INI": str(root / "sec.ini"),
+        "SEC_NFS_INI": str(root / "sec_nfs.ini"),
     }
     text = SCRIPT.read_text()
     for name, value in {**paths, **_TEST_TIMES, **constants}.items():

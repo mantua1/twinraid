@@ -193,6 +193,7 @@ def test_tour_shows_every_state(tmp_path: Path) -> None:
     assert notices == {
         StatusNotice.SOURCE_CONNECT_PLUGIN,
         StatusNotice.SOURCE_FLASH_BACKUP,
+        StatusNotice.SOURCE_FLASH_SHARE,
         StatusNotice.SOURCE_BASE_HOLD_MISSING,
         StatusNotice.SOURCE_GUARD_ALLOWS_SELF,
         StatusNotice.SOURCE_SNAPSHOT_INTERVAL_TEST,
@@ -264,7 +265,7 @@ async def test_datasets_follow_the_shares(tmp_path: Path) -> None:
     details = _details(_job_guard(tmp_path, [NOW], [0.0]))
     assert [item.name for item in details.zfs.datasets] == list(SHARES)
     # Version 5 des Wächters (Protokoll 4, ab v0.5.5).
-    assert (details.version, details.protocol) == (5, 4)
+    assert (details.version, details.protocol) == (6, 5)
     assert (details.target_configured, details.target_key, details.target_known_host) == (
         True,
         True,

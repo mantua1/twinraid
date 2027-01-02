@@ -23,6 +23,9 @@ Ab v0.5.5 hat er Version 5 (Protokoll 4): Der Snapshot eines Probelaufs oder ein
 vor dem Senden endet, wird verworfen, danach gilt eine Pause von 10 s (guard_jobs.py). Mit
 mock-fault slow-stop braucht stop die vollen stop_timeout_seconds; währenddessen meldet der
 Status stopping wie im Modus real (Konzept 3.6, „Während docker stop“).
+
+Ab v0.6.1 hat er Version 6 (Protokoll 5) mit eingeschalteten Benachrichtigungen: notify hat keine
+Wirkung nach außen, das Ergebnis steht nur im Log des Containers.
 """
 
 import asyncio
@@ -33,7 +36,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from twinraid.integrations.guard_orders import active_details
+from twinraid.integrations.guard_orders import NotifyReason, active_details, notify_line
 from twinraid.integrations.mocks.guard_jobs import MockJobs, MockJobTimings
 from twinraid.integrations.mocks.lab import fault_flag, tour_flag
 from twinraid.integrations.mocks.status import STEP_SECONDS
@@ -47,6 +50,7 @@ from twinraid.shared.source_guard import (
     GuardErrorDetail,
     GuardLastRun,
     GuardLimits,
+    GuardNotifyEvent,
     GuardOrder,
     GuardOrderResult,
     GuardRestart,
@@ -96,8 +100,9 @@ _ZFS = GuardZfs(
 
 def _details(started_at: datetime, **changes: object) -> GuardDetails:
     details = GuardDetails(
-        version=5,
-        protocol=4,
+        version=6,
+        protocol=5,
+        notify=True,
         started_at=started_at,
         allowed=(GuardContainer(name=MOCK_CONTAINER, state=GuardContainerState.RUNNING),),
         run=None,
@@ -334,6 +339,7 @@ GUARD_SCENARIO: tuple[GuardStep, ...] = (
     *(_setup(problem) for problem in GuardSetupProblem),
     *(_invalid(problem) for problem in GuardStatusProblem),
     _step(_plain, StatusNotice.SOURCE_CONNECT_PLUGIN, StatusNotice.SOURCE_FLASH_BACKUP),
+    _step(_plain, StatusNotice.SOURCE_FLASH_SHARE),
     _step(_allows_self, StatusNotice.SOURCE_GUARD_ALLOWS_SELF),
     _step(_hold_missing, StatusNotice.SOURCE_BASE_HOLD_MISSING),
     _step(_interval_test, StatusNotice.SOURCE_SNAPSHOT_INTERVAL_TEST),
@@ -504,6 +510,14 @@ class MockSourceGuard:
             finally:
                 self._stopping = False
         return self._jobs.apply(order, container)
+
+    async def notify(
+        self, event: GuardNotifyEvent, reason: NotifyReason | None
+    ) -> GuardOrderResult:
+        active_details(self.report())
+        # Dieselbe Prüfung von Ereignis und Grund wie im Modus real.
+        notify_line(self._jobs.last_seq + 1, event, reason)
+        return self._jobs.apply(GuardOrder.NOTIFY)
 
     async def post(self, order: GuardOrder) -> None:
         active_details(self.report())

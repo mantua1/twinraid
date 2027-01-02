@@ -15,14 +15,16 @@ from tests.support.guard_status import HEARTBEAT, NOW, STATUS, guard_paths, raw
 from twinraid.integrations.guard_orders import (
     MAX_SEQ,
     GuardOrderError,
+    NotifyReason,
     OrderTimings,
     RealGuardChannel,
+    notify_line,
     order_line,
     write_order,
 )
 from twinraid.integrations.source_guard import GuardPaths, StopWindow
-from twinraid.shared.actions import ActionOutcome
-from twinraid.shared.source_guard import GuardOrder, GuardOrderResult
+from twinraid.shared.actions import ActionBlocker, ActionOutcome
+from twinraid.shared.source_guard import GuardNotifyEvent, GuardOrder, GuardOrderResult
 
 pytestmark = pytest.mark.anyio
 
@@ -36,7 +38,10 @@ def _script_order_re() -> re.Pattern[str]:
     return re.compile(match.group(1))
 
 
-@pytest.mark.parametrize("order", [o for o in GuardOrder if o is not GuardOrder.STOP])
+_PLAIN = [o for o in GuardOrder if o not in (GuardOrder.STOP, GuardOrder.NOTIFY)]
+
+
+@pytest.mark.parametrize("order", _PLAIN)
 def test_order_line_is_accepted_by_the_guard(order: GuardOrder) -> None:
     line = order_line(42, order)
     assert len(line) == 256
@@ -77,6 +82,51 @@ def test_order_line_limits(seq: int, order: GuardOrder) -> None:
 def test_stop_line_refuses_bad_names(container: str) -> None:
     with pytest.raises(ValueError, match="invalid container name"):
         order_line(1, GuardOrder.STOP, container)
+
+
+_REASONS: list[NotifyReason] = [
+    *(outcome for outcome in ActionOutcome if outcome is not ActionOutcome.SUCCESS),
+    *ActionBlocker,
+]
+
+
+@pytest.mark.parametrize("reason", _REASONS)
+def test_notify_line_is_accepted_by_the_guard(reason: NotifyReason) -> None:
+    """Ab v0.6.1: Ereignis und Grund passen zum regulären Ausdruck des Wächters."""
+    line = notify_line(9, GuardNotifyEvent.SCHEDULE_FAILED, reason)
+    assert len(line) == 256
+    text = line[:-1].decode("ascii")
+    assert _script_order_re().fullmatch(text) is not None
+    payload, checksum = text.rstrip(" ").rsplit(" ", 1)
+    assert payload == f"TRSG1 9 notify schedule_failed {reason.value}"
+    assert checksum == hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
+def test_notify_line_without_a_reason() -> None:
+    text = notify_line(9, GuardNotifyEvent.SCHEDULE_OK, None)[:-1].decode("ascii")
+    assert text.startswith("TRSG1 9 notify schedule_ok - ")
+    assert _script_order_re().fullmatch(text) is not None
+
+
+@pytest.mark.parametrize(
+    ("event", "reason"),
+    [
+        (GuardNotifyEvent.SCHEDULE_OK, ActionOutcome.WOL_FAILED),
+        (GuardNotifyEvent.SCHEDULE_MISSED, ActionBlocker.BUSY),
+        (GuardNotifyEvent.SCHEDULE_FAILED, None),
+        (GuardNotifyEvent.SCHEDULE_FAILED, ActionOutcome.SUCCESS),
+    ],
+)
+def test_notify_line_refuses_a_wrong_reason(
+    event: GuardNotifyEvent, reason: NotifyReason | None
+) -> None:
+    with pytest.raises(ValueError, match="reason"):
+        notify_line(1, event, reason)
+
+
+def test_order_line_refuses_notify() -> None:
+    with pytest.raises(ValueError, match="notify"):
+        order_line(1, GuardOrder.NOTIFY)
 
 
 def test_write_order_in_place(tmp_path: Path) -> None:

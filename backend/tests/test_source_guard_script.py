@@ -58,8 +58,10 @@ def test_start_mounts_tmpfs_and_creates_files(host: Host) -> None:
     assert host.private.stat().st_mode & 0o777 == 0o700
     status = host.wait_status(lambda s: s["error"] is None)
     assert host.status_file.stat().st_mode & 0o777 == 0o644
-    assert status["protocol"] == 4
-    assert status["version"] == 5
+    assert status["protocol"] == 5
+    assert status["version"] == 6
+    # Ab Version 6: Benachrichtigungen ohne die Zeile notify aus.
+    assert status["notify"] == "off"
     assert status["snapshot_allowed_at"] is None
     assert status["probe_allowed_at"] is None
     assert len(status["instance"]) == 16
@@ -1148,6 +1150,33 @@ def test_flash_backup(host: Host, content: str | None, expected: str) -> None:
         host.flash_ini.write_text(content)
     host.start_run()
     host.wait_status(lambda s: s["host"]["flash_backup"] == expected)
+
+
+@pytest.mark.parametrize(
+    ("smb", "nfs", "expected"),
+    [
+        # "-" heißt „No“; e, eh und et sind die Formen von „Yes“ in Unraid.
+        ("-", "-", "private"),
+        ("-", None, "private"),
+        ("e", "-", "exported"),
+        ("eh", None, "exported"),
+        ("-", "e", "exported"),
+        (None, "e", "exported"),
+        (None, None, "unknown"),
+        ("", None, "unknown"),
+        ("$(reboot)", None, "unknown"),
+    ],
+)
+def test_flash_share(host: Host, smb: str | None, nfs: str | None, expected: str) -> None:
+    """Ab Version 6: Ist das Boot-Medium als Freigabe „flash“ im Netz? Andere Freigaben zählen
+    nicht, und ein unbekannter Wert gilt nie als „privat“."""
+    text = '["isos"]\r\nexport="e"\r\n["flash"]\r\nname="flash"\r\nexport="{}"\r\n'
+    text += '["appdata"]\r\nexport="e"\r\n'
+    for name, value in (("sec.ini", smb), ("sec_nfs.ini", nfs)):
+        if value is not None:
+            (host.flash_ini.parent / name).write_text(text.format(value))
+    host.start_run()
+    host.wait_status(lambda s: s["host"]["flash_share"] == expected)
 
 
 def test_other_plugins_are_no_connect_marker(host: Host) -> None:

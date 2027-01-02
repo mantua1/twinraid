@@ -59,6 +59,12 @@ class ScheduledSync(Protocol):
     async def request_scheduled(self, term: datetime) -> ActionBlocker | None: ...
 
 
+class TermNotifier(Protocol):
+    def term_skipped(self, reason: ActionBlocker) -> None: ...
+
+    def term_missed(self) -> None: ...
+
+
 class StatusSource(Protocol):
     def current(self) -> ResourceStatus: ...
 
@@ -104,12 +110,17 @@ class Scheduler:
         self._timings = timings or ScheduleTimings()
         self._clock = clock
         self._sleep = sleep
+        self._notifier: TermNotifier | None = None
         self._started_at = clock()
         self._last_handled = self._load_last_handled()
         self._waiting: _Waiting | None = None
         self._gap: timedelta | None = None
         self._conflicts: tuple[ScheduleConflict, ...] = ()
         self._conflict_logged = False
+
+    def attach_notifier(self, notifier: TermNotifier) -> None:
+        """Meldet ausgelassene und verpasste Termine (Konzept 4.8, ab v0.6.1)."""
+        self._notifier = notifier
 
     # --- Freischaltung ---
 
@@ -260,6 +271,12 @@ class Scheduler:
                 scheduled_for=term,
             )
         )
+        if self._notifier is None:
+            return
+        if reason is not None:
+            self._notifier.term_skipped(reason)
+        else:
+            self._notifier.term_missed()
 
     # --- Takt gegen die Grenzen des Wächters ---
 

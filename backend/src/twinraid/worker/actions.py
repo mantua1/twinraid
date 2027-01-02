@@ -109,6 +109,12 @@ class AutoShutdownMarks(Protocol):
     def mark_after_play(self) -> None: ...
 
 
+class ShutdownNotifier(Protocol):
+    """Benachrichtigung nach einem gescheiterten automatischen Herunterfahren (ab v0.6.1)."""
+
+    def automatic_shutdown_failed(self, outcome: ActionOutcome) -> None: ...
+
+
 class SyncActions(Protocol):
     """Probelauf und Sync (sync/coordinator.py, ab v0.5.1): eigene Ressource „Sync“."""
 
@@ -175,9 +181,14 @@ class ActionCoordinator:
         self._sync: SyncActions | None = None
         # Automatisches Herunterfahren (ab v0.6.0).
         self._auto: AutoShutdownMarks | None = None
+        self._notifier: ShutdownNotifier | None = None
 
     def attach_sync(self, sync: SyncActions) -> None:
         self._sync = sync
+
+    def attach_notifier(self, notifier: ShutdownNotifier) -> None:
+        """Meldet ein gescheitertes automatisches Herunterfahren (Konzept 4.2, ab v0.6.1)."""
+        self._notifier = notifier
 
     def attach_auto_shutdown(self, auto: AutoShutdownMarks) -> None:
         self._auto = auto
@@ -522,6 +533,13 @@ class ActionCoordinator:
         )
         for resource in run.held:
             self._last[resource] = result
+        if (
+            self._notifier is not None
+            and run.action is ActionName.SHUTDOWN_TARGET
+            and run.trigger is Trigger.AUTOMATIC
+            and outcome is not ActionOutcome.SUCCESS
+        ):
+            self._notifier.automatic_shutdown_failed(outcome)
         if run.action is ActionName.SHUTDOWN_TARGET and outcome is ActionOutcome.VM_STOP_TIMEOUT:
             # Nur dieser Abbruch erzeugt das Angebot (Ergänzung zu E10).
             self._forced_shutdown_until = result.finished_at + FORCED_SHUTDOWN_OFFER

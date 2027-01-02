@@ -24,6 +24,7 @@ from twinraid.worker.actions import ActionCoordinator
 from twinraid.worker.auto_shutdown import AutoShutdown
 from twinraid.worker.handler import CommandHandler
 from twinraid.worker.monitor import StatusMonitor
+from twinraid.worker.notifier import Notifier
 from twinraid.worker.password_check import PasswordCheck
 from twinraid.worker.scheduler import Scheduler
 from twinraid.worker.server import SocketPathError, WorkerServer
@@ -107,6 +108,13 @@ def main() -> int:
         action_log,
         history,
     )
+    # Ab v0.6.1: Benachrichtigungen über den Wächter (Konzept 3.6, E31).
+    notifier = Notifier(
+        integrations.guard_channel, sync, notify_success=config.sync.schedule.notify_success
+    )
+    sync.attach_notifier(notifier)
+    actions.attach_notifier(notifier)
+    scheduler.attach_notifier(notifier)
     handler = CommandHandler(
         monitor,
         password_check,
@@ -130,7 +138,13 @@ def main() -> int:
                 monitor,
                 actions,
                 sync,
-                (*integrations.background, sync.run, scheduler.run, auto_shutdown.run),
+                (
+                    *integrations.background,
+                    sync.run,
+                    scheduler.run,
+                    auto_shutdown.run,
+                    notifier.run,
+                ),
                 integrations.retry_status_now,
             )
         )

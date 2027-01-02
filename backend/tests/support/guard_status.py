@@ -1,4 +1,4 @@
-"""Status des Wächters (Protokoll 4, protocol_3() für Protokoll 3) und Einbindungen für Tests.
+"""Status des Wächters (Protokoll 5, protocol_4() für Protokoll 4) und Einbindungen für Tests.
 
 STATUS entspricht dem, was write_status in source-guard.sh schreibt: Lauf offen, letzter
 Lauf, ZFS in Ordnung, letztes check von Groß, ein vorbereiteter Job.
@@ -19,12 +19,12 @@ OTHER_ID = "b" * 64
 GUID = "1234567890123456789"
 SNAPSHOT = "twinraid-20261019T115900Z"
 
-# Wie write_status in source-guard.sh (Version 5, Protokoll 4): Lauf offen, letzter Lauf, ZFS
-# in Ordnung, letztes check von Groß, ein vorbereiteter Job. protocol_3() macht daraus den
-# Status von Version 4.
+# Wie write_status in source-guard.sh (Version 6, Protokoll 5): Lauf offen, letzter Lauf, ZFS
+# in Ordnung, letztes check von Groß, ein vorbereiteter Job. protocol_4() macht daraus den
+# Status von Version 5.
 STATUS: dict[str, Any] = {
-    "protocol": 4,
-    "version": 5,
+    "protocol": 5,
+    "version": 6,
     "heartbeat_at": HEARTBEAT,
     "started_at": HEARTBEAT - 3600,
     "instance": "0123456789abcdef",
@@ -40,7 +40,8 @@ STATUS: dict[str, Any] = {
         "at": HEARTBEAT - 30,
     },
     "rejected": {"count": 2, "last_at": HEARTBEAT - 600},
-    "host": {"connect": "absent", "flash_backup": "inactive"},
+    "host": {"connect": "absent", "flash_backup": "inactive", "flash_share": "private"},
+    "notify": "on",
     "limits": {
         "max_stop_minutes": 20,
         "heartbeat_timeout_seconds": 120,
@@ -194,16 +195,14 @@ STATUS: dict[str, Any] = {
 }
 
 
-def protocol_3(interval: Any = 10) -> dict[str, Any]:  # noqa: ANN401 - beliebiger JSON-Wert
-    """Status von Version 4 (Protokoll 3): ohne die drei Felder von Protokoll 4."""
+def protocol_4(interval: Any = 10) -> dict[str, Any]:  # noqa: ANN401 - beliebiger JSON-Wert
+    """Status von Version 5 (Protokoll 4): ohne notify und host.flash_share."""
     data = copy.deepcopy(STATUS)
-    data["protocol"] = 3
-    data["version"] = 4
+    data["protocol"] = 4
+    data["version"] = 5
     data["limits"]["min_snapshot_interval_minutes"] = interval
-    del data["snapshot_allowed_at"]
-    del data["probe_allowed_at"]
-    for item in data["zfs"]["datasets"]:
-        del item["newest_snapshot_at"]
+    del data["notify"]
+    del data["host"]["flash_share"]
     return data
 
 

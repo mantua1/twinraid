@@ -87,7 +87,7 @@ export function SourceGuardCard({ guard, name, target, children }: SourceGuardCa
             </dd>
             <dt className="font-medium">{t("guard.settings.snapshotInterval")}</dt>
             <dd data-testid="guard-snapshot-interval">
-              {/* Ab v0.5.5 kommt jeder Status von Version 4 oder 5 mit dem Wert aus limits. */}
+              {/* Jeder angenommene Status bringt den Wert in limits mit. */}
               {t("guard.settings.snapshotIntervalValue", {
                 minutes: details.limits.min_snapshot_interval_minutes,
               })}
@@ -146,6 +146,14 @@ export function SourceGuardCard({ guard, name, target, children }: SourceGuardCa
                   ))}
                 </ul>
               )}
+            </dd>
+            <dt className="font-medium">{t("guard.settings.notify")}</dt>
+            <dd data-testid="guard-notify">
+              {details.notify === null
+                ? t("guard.settings.notifyUnavailable", { version: details.version })
+                : details.notify
+                  ? t("guard.settings.notifyOn")
+                  : t("guard.settings.notifyOff")}
             </dd>
             <dt className="font-medium">{t("guard.settings.rejected")}</dt>
             <dd data-testid="guard-rejected">{details.rejected_count}</dd>

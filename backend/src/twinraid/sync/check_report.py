@@ -125,7 +125,6 @@ def _interval(status: StatusSnapshot) -> list[str]:
     if details is None:
         return []
     minutes = details.limits.min_snapshot_interval_minutes
-    # Ab v0.5.5 kommt jeder angenommene Status von Version 4 oder 5 (Protokoll 3 oder 4).
     lines = [f"Interval between snapshots: {minutes} min"]
     if minutes < _DEFAULT_INTERVAL:
         lines.append(

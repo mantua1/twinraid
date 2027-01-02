@@ -134,6 +134,22 @@ class GuardOrder(StrEnum):
     CONFIRM = "confirm"
     SEND = "send"
     CLOSE = "close"
+    # Ab Version 6 (v0.6.1): Benachrichtigung über Unraids notify.
+    NOTIFY = "notify"
+
+
+class GuardNotifyEvent(StrEnum):
+    """Ereignisse, die TwinRaid melden darf (Konzept 3.6, „Benachrichtigungen“, ab v0.6.1)."""
+
+    SCHEDULE_OK = "schedule_ok"
+    SCHEDULE_FAILED = "schedule_failed"
+    SCHEDULE_SKIPPED = "schedule_skipped"
+    SCHEDULE_MISSED = "schedule_missed"
+    AUTO_SHUTDOWN_FAILED = "auto_shutdown_failed"
+
+
+# Diese beiden haben keinen Grund ("-" im Auftrag), alle anderen brauchen einen.
+EVENTS_WITHOUT_REASON = frozenset({GuardNotifyEvent.SCHEDULE_OK, GuardNotifyEvent.SCHEDULE_MISSED})
 
 
 class GuardOrderResult(StrEnum):
@@ -175,6 +191,12 @@ class GuardOrderResult(StrEnum):
     SENDING = "sending"
     NOT_READY = "not_ready"
     CLOSED = "closed"
+    # Ab Version 6 (Auftrag notify).
+    NOTIFIED = "notified"
+    NOTIFY_OFF = "notify_off"
+    NOTIFY_INVALID = "notify_invalid"
+    NOTIFY_LIMITED = "notify_limited"
+    NOTIFY_FAILED = "notify_failed"
 
 
 class GuardJobState(StrEnum):
@@ -467,7 +489,7 @@ class GuardDetails(StrictModel):
     """Inhalt eines frischen Status (Herzschlag höchstens 30 s alt, auch bei error)."""
 
     version: int
-    # Ab v0.5.5: Protokoll 3 oder 4 (Konzept 3.6, „Protokoll 4“).
+    # Ab v0.6.1: Protokoll 4 oder 5 (Konzept 3.6, „Protokoll 5“).
     protocol: int = 3
     started_at: datetime
     allowed: tuple[GuardContainer, ...]
@@ -493,6 +515,9 @@ class GuardDetails(StrictModel):
     # und Ende der Pause von 10 s nach einem verworfenen Snapshot; None, wenn keine gilt.
     snapshot_allowed_at: datetime | None = None
     probe_allowed_at: datetime | None = None
+    # Ab Protokoll 5 (Wächter Version 6): Schalter „notify“ in source-guard.conf; None bei
+    # Protokoll 4 (Benachrichtigungen nicht verfügbar).
+    notify: bool | None = None
 
 
 class SourceGuardStatus(StrictModel):
