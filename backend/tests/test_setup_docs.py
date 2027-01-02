@@ -12,6 +12,7 @@ SCRIPTS = REPO_ROOT / "host-scripts"
 GUARD = (SCRIPTS / "guard.sh").read_text(encoding="utf-8")
 TESTDATA = (SCRIPTS / "testdata.sh").read_text(encoding="utf-8")
 SETUP = (REPO_ROOT / "docs" / "EINRICHTUNG.md").read_text(encoding="utf-8")
+INSTALLATION = (REPO_ROOT / "docs" / "INSTALLATION.md").read_text(encoding="utf-8")
 RECOVERY = (REPO_ROOT / "docs" / "WIEDERHERSTELLUNG.md").read_text(encoding="utf-8")
 # Stand von v0.5.0 für den Rückweg in 15.2; diese Dateien ändern sich nicht mehr.
 ROLLBACK = {
@@ -216,6 +217,16 @@ def _section_26() -> str:
     return SETUP[start:] if end < 0 else SETUP[start:end]
 
 
+def _section_27() -> str:
+    """Version 1.0 mit guard.sh Version 4."""
+    return SETUP[SETUP.index("\n## 27. ") :]
+
+
+def _rollback_0_6_1() -> str:
+    section = _section_27()
+    return section[section.index("### 27.2 ") :]
+
+
 def _rollback_0_6_0() -> str:
     section = _section_26()
     return section[section.index("### 26.4 ") :]
@@ -229,6 +240,7 @@ def _before_sync() -> str:
         .replace(_section(17), "")
         .replace(_section(20), "")
         .replace(_section_26(), "")
+        .replace(_section_27(), "")
     )
 
 
@@ -445,9 +457,46 @@ def test_blocks_in_section_17_that_change_something_check_the_server() -> None:
     assert checked >= 15
 
 
-def test_guard_is_unchanged_since_0_5_2() -> None:
-    """v0.5.3 ändert guard.sh nicht (Konzept 3.5); Abschnitt 16 gilt dafür weiter."""
-    assert _sha256("guard.sh") == RELEASE_0_5_2["guard.sh"]
+def test_section_27_loads_guard_of_this_version() -> None:
+    """guard.sh Version 4 aus v1.0.0; der Rückweg Version 3, unverändert seit v0.5.2."""
+    update = _section_27().replace(_rollback_0_6_1(), "")
+    assert re.findall(r"([0-9a-f]{64})  /tmp/guard\.sh", update) == [_sha256("guard.sh")] * 2
+    assert set(re.findall(r"mantua1/twinraid/(v[0-9.]+)/", update)) == {"v1.0.0"}
+    assert f"Die zweite Zeile lautet `{GUARD.splitlines()[1]}`" in update
+    rollback = _rollback_0_6_1()
+    documented = re.findall(r"([0-9a-f]{64})  /tmp/guard\.sh", rollback)
+    assert documented == [RELEASE_0_5_2["guard.sh"]] * 2
+    assert set(re.findall(r"mantua1/twinraid/(v[0-9.]+)/", rollback)) == {"v0.6.1"}
+
+
+def test_blocks_in_section_27_that_change_something_check_the_server() -> None:
+    changing = [b for b in _blocks(_section_27()) if any(change in b for change in _CHANGES)]
+    assert len(changing) >= 2
+    for block in changing:
+        first = block.splitlines()[0]
+        assert first in (f"if {ON_GROSS}; then", f"if {ON_GROSS} &&"), first
+
+
+# --- INSTALLATION.md (ab v1.0.0) ------------------------------------------------------------
+
+
+def test_installation_loads_the_scripts_of_this_version() -> None:
+    assert set(re.findall(r"mantua1/twinraid/(v[0-9.]+)/", INSTALLATION)) == {"v1.0.0"}
+    for name in ("guard.sh", "source-guard.sh"):
+        documented = re.findall(rf"([0-9a-f]{{64}})  /tmp/{re.escape(name)}\"", INSTALLATION)
+        assert documented == [_sha256(name)] * 2, name
+
+
+def test_installation_grants_the_same_rights() -> None:
+    commands = re.findall(r"^zfs allow -u 64000 .*$", INSTALLATION, flags=re.M)
+    assert commands == [re.findall(r"^zfs allow -u 64000 .*$", SETUP, flags=re.M)[0]]
+
+
+def test_installation_names_sections_that_exist() -> None:
+    for number in set(re.findall(r"Abschnitte? (\d+)", INSTALLATION)):
+        assert f"\n## {number}. " in SETUP, number
+    for number in set(re.findall(r"EINRICHTUNG (\d+\.\d+)", INSTALLATION)):
+        assert f"\n### {number} " in SETUP, number
 
 
 @pytest.mark.parametrize("name", sorted(HEADERS_0_5_2))
@@ -458,8 +507,8 @@ def test_section_16_names_the_header_of_the_scripts_of_0_5_2(name: str) -> None:
 def test_section_16_shows_the_memory_margin_of_guard() -> None:
     match = re.search(r"^readonly MEMORY_MARGIN=(\d+)$", GUARD, flags=re.M)
     assert match is not None
-    line = GUARD[: match.start()].count("\n") + 1
-    assert f"`{line}:readonly MEMORY_MARGIN={match[1]}`" in _section(16)
+    # Zeile 52 in guard.sh Version 3, die Abschnitt 16 lädt; der Wert gilt weiter.
+    assert f":readonly MEMORY_MARGIN={match[1]}`" in _section(16)
 
 
 def test_memory_check_formula_uses_the_margin_of_guard() -> None:

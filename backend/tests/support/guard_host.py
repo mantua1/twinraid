@@ -107,9 +107,10 @@ TEST_TIMES = {
     "POWEROFF_LOCK_SECONDS": "2",
 }
 LINE_PATTERN = (
-    r"watch 3 vm=[A-Z_]+ name=(-|[0-9a-f]+) others=(\?|\d+) names=(-|[0-9a-f,]+) "
+    r"watch 4 vm=[A-Z_]+ name=(-|[0-9a-f]+) others=(\?|\d+) names=(-|[0-9a-f,]+) "
     r"connect=(present|absent) flash_backup=(active|inactive|unknown) "
-    r"arc_max=(-|\?|\d{1,20}) c_max=(-|\?|\d{1,20})"
+    r"arc_max=(-|\?|\d{1,20}) c_max=(-|\?|\d{1,20}) "
+    r"flash_share=(exported|private|unknown)"
 )
 
 
@@ -485,6 +486,8 @@ def make_guard(tmp_path: Path, **constants: str) -> Guard:
         "PLUGIN_DIR": str(root / "boot/config/plugins"),
         "LOADED_PLUGIN_DIR": str(root / "var/log/plugins"),
         "FLASHBACKUP_INI": str(root / "flashbackup.ini"),
+        "SEC_INI": str(root / "sec.ini"),
+        "SEC_NFS_INI": str(root / "sec_nfs.ini"),
         "MEMINFO": str(root / "proc/meminfo"),
         "ZFS_MODULE": str(root / "sys/module/zfs"),
         "ARCSTATS": str(root / "proc/spl/kstat/zfs/arcstats"),

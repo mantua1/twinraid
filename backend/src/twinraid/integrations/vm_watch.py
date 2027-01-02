@@ -50,7 +50,9 @@ _LINE = re.compile(
     rf"watch (?P<version>[0-9]{{1,4}}) vm=(?P<vm>[A-Z_]{{1,32}}) name=(?P<name>-|{_HEX}) "
     rf"others=(?P<others>\?|[0-9]{{1,4}}) names=(?P<names>-|{_HEX}(?:,{_HEX}){{0,19}}) "
     r"connect=(?P<connect>present|absent) flash_backup=(?P<flash>active|inactive|unknown) "
-    r"arc_max=(?P<arc_max>-|\?|[0-9]{1,20}) c_max=(?P<c_max>-|\?|[0-9]{1,20})",
+    r"arc_max=(?P<arc_max>-|\?|[0-9]{1,20}) c_max=(?P<c_max>-|\?|[0-9]{1,20})"
+    # Ab guard.sh Version 4 (v1.0.0); Version 3 sendet das Feld nicht.
+    r"(?: flash_share=(?P<flash_share>exported|private|unknown))?",
     re.ASCII,
 )
 _VERSION = re.compile(r"watch ([0-9]{1,4}) ", re.ASCII)
@@ -91,6 +93,8 @@ class WatchReport:
     connect_plugin: bool
     # active, inactive oder unknown
     flash_backup: str
+    # Freigabe „flash“ im Netz; "unknown" auch bei guard.sh Version 3.
+    flash_share: str
     # Grenze des ZFS-Caches auf Groß in Byte (ab Version 3): zfs_arc_max aus Unraid (0: keine
     # eingetragen) und die wirksame Obergrenze c_max; None, wenn ZFS nicht geladen oder der
     # Wert nicht lesbar ist (Konzept 3.5, "Grenze des ARC").
@@ -141,6 +145,7 @@ def parse_line(raw: bytes) -> WatchReport:
         others=others,
         connect_plugin=match["connect"] == "present",
         flash_backup=match["flash"],
+        flash_share=match["flash_share"] or "unknown",
         arc_max=_bytes(match["arc_max"]),
         c_max=_bytes(match["c_max"]),
     )

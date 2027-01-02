@@ -10,6 +10,7 @@ from enum import StrEnum
 import pytest
 
 from tests.conftest import REPO_ROOT
+from twinraid.config import validators
 from twinraid.shared.actions import ActionBlocker, ActionName, ActionOutcome, ActionStep
 from twinraid.shared.schedule import AutoShutdownKind, AutoShutdownReason, ScheduleLimit
 from twinraid.shared.source_guard import (
@@ -74,3 +75,14 @@ def _frontend_list(name: str) -> list[str]:
 )
 def test_lists_match(name: str, enum: type[StrEnum]) -> None:
     assert _frontend_list(name) == [item.value for item in enum]
+
+
+def test_share_name_rules_match() -> None:
+    """Einrichtungshilfe für eine neue Share (ab v1.0.0): dieselben Regeln wie twinraid.yaml."""
+    text = (TYPES.parent.parent / "lib" / "shareLines.ts").read_text()
+    pattern = re.search(r"SHARE_NAME = /\^(.*)\$/;", text)
+    assert pattern is not None
+    assert pattern[1] == validators._SHARE_NAME_RE.pattern
+    forbidden = re.search(r"FORBIDDEN_SHARES = \[(.*?)\] as const;", text)
+    assert forbidden is not None
+    assert set(re.findall(r'"([a-z]+)"', forbidden[1])) == validators.FORBIDDEN_SHARES

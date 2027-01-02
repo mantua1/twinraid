@@ -78,6 +78,8 @@ def vm_status(
         notices.append(StatusNotice.TARGET_CONNECT_PLUGIN)
     if report.flash_backup == "active":
         notices.append(StatusNotice.TARGET_FLASH_BACKUP)
+    if report.flash_share == "exported":
+        notices.append(StatusNotice.TARGET_FLASH_SHARE)
     # Keine Grenze des ZFS-Caches in Unraid eingetragen (Konzept 3.5, „Grenze des ARC“).
     if report.arc_max == 0:
         notices.append(StatusNotice.TARGET_ARC_UNLIMITED)

@@ -1,4 +1,4 @@
-"""host-scripts/guard.sh Version 3, Modi status und power (Konzept 3.5 und 5.6).
+"""host-scripts/guard.sh Version 4, Modi status und power (Konzept 3.5 und 5.6).
 
 Den Testaufbau (Kopie des Skripts mit Testpfaden, Nachbauten von virsh, zfs und
 findmnt) liefert tests/support/guard_host.py; den Modus sync prüft test_guard_sync.py.
@@ -39,7 +39,7 @@ def guard(tmp_path: Path) -> Iterator[Guard]:
 def test_check_reports_version_and_does_nothing(guard: Guard, mode: str) -> None:
     result = guard.run(mode, "check")
     assert result.returncode == 0
-    assert result.stdout == f"twinraid-guard 3 {mode} ok\n"
+    assert result.stdout == f"twinraid-guard 4 {mode} ok\n"
     assert guard.virsh_calls() == []
     assert guard.poweroffs() == 0
 
@@ -436,8 +436,8 @@ def test_watch_reports_every_state(guard: Guard, state: str, expected: str) -> N
     line = watch.line()
     watch.close()
     assert line == (
-        f"watch 3 vm={expected} name={hex_of('Gaming VM')} others=0 names=- "
-        "connect=absent flash_backup=inactive arc_max=- c_max=-"
+        f"watch 4 vm={expected} name={hex_of('Gaming VM')} others=0 names=- "
+        "connect=absent flash_backup=inactive arc_max=- c_max=- flash_share=unknown"
     )
 
 
@@ -485,7 +485,7 @@ def test_watch_without_vm_service(guard: Guard, flag: str, expected: str) -> Non
     watch = guard.start_watch()
     line = watch.line(timeout=10)
     watch.close()
-    assert line.startswith(f"watch 3 {expected} ")
+    assert line.startswith(f"watch 4 {expected} ")
     assert " others=? names=- " in line
 
 
@@ -506,7 +506,7 @@ def test_watch_without_power_conf(guard: Guard) -> None:
     first = watch.line()
     watch.line()  # Lebenszeichen: power.conf wurde inzwischen erneut gelesen
     watch.close()
-    assert first.startswith("watch 3 vm=NOT_CONFIGURED name=- others=? names=- ")
+    assert first.startswith("watch 4 vm=NOT_CONFIGURED name=- others=? names=- ")
     # Einmal je Sitzung, nicht bei jedem erneuten Lesen.
     assert guard.syslog().count("power.conf is missing or invalid") == 1
 
@@ -516,7 +516,7 @@ def test_watch_reports_an_unknown_uuid(guard: Guard) -> None:
     watch = guard.start_watch()
     line = watch.line()
     watch.close()
-    assert line.startswith(f"watch 3 vm=NOT_FOUND name=- others=1 names={hex_of('Second VM')} ")
+    assert line.startswith(f"watch 4 vm=NOT_FOUND name=- others=1 names={hex_of('Second VM')} ")
 
 
 def test_watch_sends_keepalives_without_changes(guard: Guard) -> None:
@@ -657,6 +657,32 @@ def test_watch_reports_flash_backup(guard: Guard, content: str | None, expected:
     assert f" flash_backup={expected} arc_max=- c_max=-" in line
 
 
+@pytest.mark.parametrize(
+    ("smb", "nfs", "expected"),
+    [
+        ("-", "-", "private"),
+        ("-", None, "private"),
+        ("e", "-", "exported"),
+        ("eh", None, "exported"),
+        ("-", "e", "exported"),
+        (None, None, "unknown"),
+        ("$(reboot)", None, "unknown"),
+    ],
+)
+def test_watch_reports_the_flash_share(
+    guard: Guard, smb: str | None, nfs: str | None, expected: str
+) -> None:
+    """Ab Version 4: Ist das Boot-Medium als Freigabe „flash“ im Netz?"""
+    text = '["isos"]\nexport="e"\n["flash"]\nname="flash"\nexport="{}"\n["temp"]\nexport="e"\n'
+    for name, value in (("sec.ini", smb), ("sec_nfs.ini", nfs)):
+        if value is not None:
+            (guard.root / name).write_text(text.format(value))
+    watch = guard.start_watch()
+    line = watch.line()
+    watch.close()
+    assert line.endswith(f" flash_share={expected}")
+
+
 def test_watch_notices_connect_changes(guard: Guard) -> None:
     watch = guard.start_watch()
     assert " connect=absent " in watch.line()
@@ -682,7 +708,7 @@ def test_watch_reports_the_arc_limit(
     watch = guard.start_watch()
     line = watch.line()
     watch.close()
-    assert line.endswith(f" flash_backup=inactive {expected}")
+    assert line.endswith(f" flash_backup=inactive {expected} flash_share=unknown")
 
 
 def test_watch_notices_arc_changes(guard: Guard) -> None:
@@ -702,7 +728,7 @@ def test_repository_script_uses_fixed_paths_and_version() -> None:
     assert text.startswith("#!/bin/bash\n")
     assert "set -euo pipefail" in text
     assert "eval" not in text
-    assert "readonly VERSION=3\n" in text
+    assert "readonly VERSION=4\n" in text
     assert "readonly POWEROFF=/sbin/poweroff\n" in text
     assert "readonly VIRSH=/usr/bin/virsh\n" in text
     assert "readonly LOGGER=/usr/bin/logger\n" in text
@@ -725,7 +751,7 @@ def test_watch_line_format_is_documented() -> None:
     """Das Format der Zeile steht so auch im Konzept (Abschnitt 3.5)."""
     concept = (REPO_ROOT / "docs" / "KONZEPT.md").read_text()
     assert (
-        "watch 3 vm=<Zustand> name=<Hex|-> others=<Anzahl|?> names=<Hex>,<Hex>…|- "
+        "watch 4 vm=<Zustand> name=<Hex|-> others=<Anzahl|?> names=<Hex>,<Hex>…|- "
         "connect=<present|absent> flash_backup=<active|inactive|unknown> "
-        "arc_max=<Byte|-|?> c_max=<Byte|-|?>"
+        "arc_max=<Byte|-|?> c_max=<Byte|-|?> flash_share=<exported|private|unknown>"
     ) in concept

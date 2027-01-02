@@ -71,7 +71,11 @@ SCENARIO: tuple[tuple[ResourceInfo, ResourceInfo, ResourceInfo, tuple[StatusNoti
         _ON,
         _ON,
         ResourceInfo(state=ResourceState.ONLINE, reason=StatusReason.VM_PAUSED),
-        (StatusNotice.TARGET_CONNECT_PLUGIN, StatusNotice.TARGET_FLASH_BACKUP),
+        (
+            StatusNotice.TARGET_CONNECT_PLUGIN,
+            StatusNotice.TARGET_FLASH_BACKUP,
+            StatusNotice.TARGET_FLASH_SHARE,
+        ),
     ),
     (
         _ON,

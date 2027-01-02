@@ -32,6 +32,8 @@ export type StatusReason = (typeof STATUS_REASONS)[number];
 export const STATUS_NOTICES = [
   "target_connect_plugin",
   "target_flash_backup",
+  // Ab v1.0.0: Das Boot-Medium von Groß ist als Freigabe „flash“ im Netz.
+  "target_flash_share",
   "vm_name_mismatch",
   // Kachel Klein, ab v0.5.0 (Konzept 3.6).
   "source_connect_plugin",

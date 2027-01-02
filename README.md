@@ -2,11 +2,12 @@
 
 Weboberfläche in einem einzigen Docker-Container, die zwei Unraid-Server steuert: Wake-on-LAN, Statusanzeige, Gaming-VM und Spiegel-Backup mit ZFS-Snapshots.
 
-> **Stand: v0.5.2 (Phase 5, Sync der Test-Share).** Dashboard mit Live-Status beider Server und der Gaming-VM, eigene CA für HTTPS, Login und alle Schutzmaßnahmen aus Phase 2. Dazu Groß wecken und herunterfahren sowie die Gaming-VM starten, herunterfahren und erzwingen. Der Wächter `source-guard.sh` auf Klein sendet ZFS-Snapshots an `guard.sh` auf Groß, das sie in schreibgeschützte Spiegel übernimmt; vorerst nur für die Test-Share. Dazu kommen „Nur Probelauf“, Freigabe von Löschungen, Fortschritt mit Restzeit, Abbrechen und eine Sync-Historie. Im Modus `real` werden die Aktionen einzeln in `twinraid.yaml` unter `actions` freigeschaltet.
+> **Stand: v1.0.0.** Dashboard mit Live-Status beider Server und der Gaming-VM, eigene CA für HTTPS und Login. Groß wecken und herunterfahren, die Gaming-VM starten, herunterfahren und erzwingen. Der Wächter `source-guard.sh` auf Klein sendet ZFS-Snapshots an `guard.sh` auf Groß, das sie in schreibgeschützte Spiegel übernimmt; mit Probelauf, Freigabe von Löschungen, Fortschritt, Abbrechen und Historie. Dazu Zeitplan mit Wecken und Herunterfahren und Benachrichtigungen über Unraid. Im Modus `real` werden die Aktionen einzeln in `twinraid.yaml` unter `actions` freigeschaltet.
 
 - Konzept (verbindlich): [docs/KONZEPT.md](docs/KONZEPT.md)
-- Installation auf Unraid: [docs/EINRICHTUNG.md](docs/EINRICHTUNG.md)
-- Wiederherstellung (bisher: gesperrter Spiegel): [docs/WIEDERHERSTELLUNG.md](docs/WIEDERHERSTELLUNG.md)
+- Neu installieren: [docs/INSTALLATION.md](docs/INSTALLATION.md)
+- Ausführliche Anleitung, Updates, Tests und Fehlerbilder: [docs/EINRICHTUNG.md](docs/EINRICHTUNG.md)
+- Notbetrieb und Wiederherstellung: [docs/WIEDERHERSTELLUNG.md](docs/WIEDERHERSTELLUNG.md)
 - Image: `ghcr.io/mantua1/twinraid` (nur amd64, mit Herkunftsnachweis)
 
 ## Lokale Entwicklung

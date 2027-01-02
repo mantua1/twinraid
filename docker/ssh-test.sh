@@ -304,8 +304,8 @@ expect_contains "the status names the next attempt of the pause" "$(worker get_s
 printf '%s\n%s\n' "${status_line}" "${power_line}" | docker exec -i "${TARGET}" tee -a /boot/config/ssh/root/authorized_keys >/dev/null
 trust_out="$(admin trust-host-key target --fingerprint "${host_fp}" || true)"
 expect_contains "the host key stays confirmed" "${trust_out}" "This host key was already confirmed."
-expect_contains "connection test with the key status" "${trust_out}" "OK: guard.sh answers (twinraid-guard 3 status ok)"
-expect_contains "connection test with the key power" "${trust_out}" "OK: guard.sh answers (twinraid-guard 3 power ok)"
+expect_contains "connection test with the key status" "${trust_out}" "OK: guard.sh answers (twinraid-guard 4 status ok)"
+expect_contains "connection test with the key power" "${trust_out}" "OK: guard.sh answers (twinraid-guard 4 power ok)"
 expect_contains "trust-host-key ends the wait (v0.4.4)" "${trust_out}" \
   "TwinRaid connects with the key 'status' right away."
 # Ohne das Signal bliebe die Pause 30 Minuten; ohne power.conf meldet guard.sh nun den Stand.
@@ -391,9 +391,9 @@ watch_out="$(cat "${WORKDIR}/watch.out")"
 vm_hex="$(printf '%s' "${VM_NAME}" | od -An -v -tx1 | tr -d ' \n')"
 # arc_max und c_max kommen vom Kernel des Rechners, auf dem der Test läuft.
 expect_contains "vm-watch starts with a full line" "${watch_out}" \
-  "watch 3 vm=SHUTOFF name=${vm_hex} others=0 names=- connect=absent flash_backup=inactive arc_max="
+  "watch 4 vm=SHUTOFF name=${vm_hex} others=0 names=- connect=absent flash_backup=inactive arc_max="
 expect_equal "without changes a keepalive follows after 15 s" \
-  "$(grep -c '^watch 3 ' <<<"${watch_out}" || true)" "2"
+  "$(grep -c '^watch 4 ' <<<"${watch_out}" || true)" "2"
 wait_for_loops "the loop ends when its connection closes" 1
 
 # --- 7. Neuverbindung und Merkmale von Unraid Connect ---------------------------------------
@@ -524,7 +524,7 @@ expect_contains "without mirror.conf check says so" "${sync_check}" \
   "summary root=ok conf=missing deleg=ok receive=idle clones=0 "
 printf 'mirror twinraidtest\n' | fake_write /boot/config/twinraid/mirror.conf
 sync_check="$(ssh_sync "root@${target_ip}" check </dev/null 2>&1 || true)"
-expect_contains "check answers with version 3" "${sync_check}" "twinraid-guard 3 sync ok"
+expect_contains "check answers with version 4" "${sync_check}" "twinraid-guard 4 sync ok"
 expect_contains "check lists the absent mirror" "${sync_check}" "mirror twinraidtest state=absent props=- count=0 "
 expect_contains "check ends with the summary" "${sync_check}" \
   "summary root=ok conf=ok deleg=ok receive=idle clones=0 "

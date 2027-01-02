@@ -61,6 +61,7 @@ def test_parse_a_line() -> None:
         others=("A VM", "B-VM"),
         connect_plugin=False,
         flash_backup="inactive",
+        flash_share="unknown",
         arc_max=0,
         c_max=4294967296,
     )
@@ -83,6 +84,14 @@ def test_unknown_list_and_markers() -> None:
     assert report.name is None
     assert report.connect_plugin is True
     assert parse_line(line(flash="active").encode()).flash_backup == "active"
+
+
+@pytest.mark.parametrize("value", ["exported", "private", "unknown"])
+def test_flash_share_from_version_4(value: str) -> None:
+    text = f"{line(version=4)} flash_share={value}"
+    assert parse_line(text.encode()).flash_share == value
+    # Version 3 sendet das Feld nicht; TwinRaid arbeitet weiter mit ihr.
+    assert parse_line(line(version=3).encode()).flash_share == "unknown"
 
 
 def test_names_are_decoded_and_cleaned() -> None:
@@ -111,6 +120,9 @@ def test_broken_utf8_is_replaced() -> None:
         line() + " ",
         " " + line(),
         line() + " extra=1",
+        line(version=4) + " flash_share=yes",
+        line(version=4) + " flash_share=",
+        line(version=4) + " flash_share=private extra=1",
         line("RUNNING").replace("vm=RUNNING", "vm=running"),
         line("STARTING"),
         line().replace(f"name={hex_of(GAMING)}", "name=ABCD"),

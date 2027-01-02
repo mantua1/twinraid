@@ -45,6 +45,7 @@ Die Begriffe und Sicherheitsregeln stehen in [KONZEPT.md](KONZEPT.md).
 24. [Updates einspielen und Herkunft prüfen](#24-updates-einspielen-und-herkunft-prüfen)
 25. [Befehle der Admin-CLI](#25-befehle-der-admin-cli)
 26. [Benachrichtigungen und Wächter 6 (ab 0.6.1)](#26-benachrichtigungen-und-wächter-6-ab-061)
+27. [Version 1.0 (ab 1.0.0)](#27-version-10-ab-100)
 
 ### So sind die Schritte zu lesen
 
@@ -4284,3 +4285,103 @@ Die Ergebnisse von W13 und S3 im Pull Request festhalten, nur mit „Klein“ un
    Die zweite Zeile nennt `Version 5`. Dann der Kasten aus 26.1, Punkt 2 (Neustart mit Prüfung): `"protocol":4`, `"version":5`.
 3. **TwinRaid 0.6.0:** Reiter **Docker** → Symbol *TwinRaid* → **Edit** → **Repository** `ghcr.io/mantua1/twinraid:0.6.0` → **Apply**.
 4. Zurück auf 0.6.1 mit **Repository** `ghcr.io/mantua1/twinraid:latest` → **Apply** und dann wie in 26.1, Punkt 2.
+
+---
+
+## 27. Version 1.0 (ab 1.0.0)
+
+Neu gegenüber 0.6.1 sind zwei Hilfen:
+
+- **Einstellungen → Neue Share einrichten** zeigt zu einem Namen die fertigen Zeilen für `mirror.conf`, `source-guard.conf` und `twinraid.yaml` mit einem Knopf zum Kopieren. TwinRaid trägt nichts ein, und der Name verlässt den Browser nicht. Vorprüfung und sichere Kästen stehen weiter in Abschnitt 19.
+- **Freigabe „flash“:** Ist das Boot-Medium von Unraid Groß im Netz freigegeben, zeigt die Kachel **Unraid Groß** einen gelben Hinweis. Dafür bekommt `guard.sh` Version 4. Für Klein meldet das der Wächter seit Version 6 (Abschnitt 26).
+
+Wer TwinRaid neu einrichtet, beginnt mit [INSTALLATION.md](INSTALLATION.md).
+
+`source-guard.sh` und `testdata.sh` ändern sich nicht. **Testumfang** (CLAUDE.md): G14 und der Rauchtest, weil sich `guard.sh` ändert, und ab 1.0 der Rückweg-Test R1 (Konzept 10.3). Die Zeile von `vm-watch`, jeden Wert der Freigabe und die Einrichtungshilfe prüft die CI; die echten Dateien von Unraid gibt es nur auf dem Server.
+
+### 27.1 Update in dieser Reihenfolge (Test G14)
+
+Erst TwinRaid, dann `guard.sh` Version 4. TwinRaid 1.0.0 arbeitet mit `guard.sh` 3 und 4; TwinRaid 0.6.1 versteht die Statuszeile von Version 4 nicht, und die Kachel der Gaming-VM bliebe ohne Zustand.
+
+1. **TwinRaid aktualisieren:** Reiter **Docker** → bei *TwinRaid* **update ready** → **Update**. Alle Kacheln wie vorher.
+2. **`guard.sh` Version 4 auf Groß**, während kein Sync läuft, im Unraid-Terminal von **Groß**:
+
+   ```bash
+   if [ -f /boot/config/twinraid/guard.sh ] && [ ! -f /boot/config/twinraid/source-guard.sh ]; then
+     wget -O /tmp/guard.sh \
+       https://raw.githubusercontent.com/mantua1/twinraid/v1.0.0/host-scripts/guard.sh
+     echo "5f779c29e8f572ba34c5aeaa04bca5b21632c441fc05cc0afd2bc7f7da46e796  /tmp/guard.sh" | sha256sum -c
+   else
+     echo "Nichts getan: Das ist nicht Groß. Diesen Kasten im Unraid-Terminal von Groß einfügen."
+   fi
+   ```
+
+   Erwartet als letzte Zeile `/tmp/guard.sh: OK`. Steht dort `FAILED`, hier abbrechen; der nächste Kasten kopiert dann ohnehin nichts.
+
+   ```bash
+   if [ -f /boot/config/twinraid/guard.sh ] && [ ! -f /boot/config/twinraid/source-guard.sh ] &&
+     echo "5f779c29e8f572ba34c5aeaa04bca5b21632c441fc05cc0afd2bc7f7da46e796  /tmp/guard.sh" | sha256sum -c --status; then
+     cp /tmp/guard.sh /boot/config/twinraid/guard.sh.neu
+     mv /boot/config/twinraid/guard.sh.neu /boot/config/twinraid/guard.sh
+     head -2 /boot/config/twinraid/guard.sh
+   else
+     echo "Nichts kopiert: Das ist nicht Groß, oder die SHA-256 von /tmp/guard.sh stimmt nicht."
+   fi
+   ```
+
+   Die zweite Zeile lautet `# TwinRaid: SSH-Wächter auf Unraid Groß, Version 4 (Konzept 3.5, 3.7 und 5.6).`
+3. **Verbindung testen** (Container-Konsole von TwinRaid), mit `yes` bestätigen:
+
+   ```bash
+   twinraid-admin trust-host-key target
+   ```
+
+   Erwartet: `OK: guard.sh answers (twinraid-guard 4 status ok).` und dasselbe für `power`.
+4. **Freigabe prüfen,** im Unraid-Terminal von **Groß**:
+
+   ```bash
+   if [ -f /boot/config/twinraid/guard.sh ] && [ ! -f /boot/config/twinraid/source-guard.sh ]; then
+     grep -A 6 '^\["flash"\]' /var/local/emhttp/sec.ini | grep '^export='
+   else
+     echo "Nichts getan: Das ist nicht Groß. Diesen Kasten im Unraid-Terminal von Groß einfügen."
+   fi
+   ```
+
+   Erwartet: `export="-"` (nicht freigegeben), und die Kachel **Unraid Groß** zeigt keinen Hinweis zu „flash“. Steht dort etwas anderes als `-`, muss der Hinweis erscheinen; dann den Export abschalten (Abschnitt 23). Gibt `grep` nichts aus, hat Unraid das Format geändert: bitte im Pull Request melden, TwinRaid zeigt dann keinen Hinweis.
+5. **Rauchtest:** ein Sync, danach `testdata.sh report source` auf Klein und `report target` auf Groß wie in 17.7. Erwartet: beide `Alles in Ordnung.` und `Exit: 0`.
+
+### 27.2 Test R1: Rückweg auf 0.6.1
+
+Ab 1.0 wird der Rückweg jeder Version einmal auf den Servern geprüft. Umgekehrte Reihenfolge des Updates; Daten, Snapshots und Spiegel bleiben unberührt.
+
+1. **`guard.sh` Version 3** aus 0.6.1 auf Groß, während kein Sync läuft:
+
+   ```bash
+   if [ -f /boot/config/twinraid/guard.sh ] && [ ! -f /boot/config/twinraid/source-guard.sh ]; then
+     wget -O /tmp/guard.sh \
+       https://raw.githubusercontent.com/mantua1/twinraid/v0.6.1/host-scripts/guard.sh
+     echo "30713f387695c48611bcd3762bfca59e1928c5436db0ea8cf7eb1b68143b2e0c  /tmp/guard.sh" | sha256sum -c
+   else
+     echo "Nichts getan: Das ist nicht Groß. Diesen Kasten im Unraid-Terminal von Groß einfügen."
+   fi
+   ```
+
+   Erwartet als letzte Zeile `/tmp/guard.sh: OK`. Steht dort `FAILED`, hier abbrechen; der nächste Kasten kopiert dann ohnehin nichts.
+
+   ```bash
+   if [ -f /boot/config/twinraid/guard.sh ] && [ ! -f /boot/config/twinraid/source-guard.sh ] &&
+     echo "30713f387695c48611bcd3762bfca59e1928c5436db0ea8cf7eb1b68143b2e0c  /tmp/guard.sh" | sha256sum -c --status; then
+     cp /tmp/guard.sh /boot/config/twinraid/guard.sh.neu
+     mv /boot/config/twinraid/guard.sh.neu /boot/config/twinraid/guard.sh
+     head -2 /boot/config/twinraid/guard.sh
+   else
+     echo "Nichts kopiert: Das ist nicht Groß, oder die SHA-256 von /tmp/guard.sh stimmt nicht."
+   fi
+   ```
+
+   Die zweite Zeile nennt `Version 3`.
+2. **TwinRaid 0.6.1:** Reiter **Docker** → Symbol *TwinRaid* → **Edit** → **Repository** `ghcr.io/mantua1/twinraid:0.6.1` → **Apply**.
+3. Erwartet: alle Kacheln ohne Fehler, die Gaming-VM mit Zustand; **Nur Probelauf** endet mit „Probelauf abgeschlossen; Senden wäre möglich.“
+4. **Zurück auf 1.0.0:** **Repository** `ghcr.io/mantua1/twinraid:latest` → **Apply**, dann 27.1, Punkte 2 und 3.
+
+Die Ergebnisse von G14, dem Rauchtest und R1 im Pull Request festhalten, nur mit „Klein“ und „Groß“.

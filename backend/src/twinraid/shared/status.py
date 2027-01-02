@@ -60,6 +60,8 @@ class StatusNotice(StrEnum):
     TARGET_CONNECT_PLUGIN = "target_connect_plugin"
     # Auf Groß ist Flash Backup von Unraid Connect aktiv.
     TARGET_FLASH_BACKUP = "target_flash_backup"
+    # Das Boot-Medium von Groß ist als Freigabe „flash“ im Netz (guard.sh ab Version 4, v1.0.0).
+    TARGET_FLASH_SHARE = "target_flash_share"
     # Die VM aus power.conf heißt anders als gaming_vm.unraid_vm_name.
     VM_NAME_MISMATCH = "vm_name_mismatch"
     # Auf Klein ist Unraid Connect installiert bzw. Flash Backup aktiv (Wächter, Konzept 3.6).
